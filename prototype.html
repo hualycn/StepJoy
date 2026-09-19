@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StepJoy · 云旅行原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f8f7f4;
+    --panel: #ffffff;
+    --ink: #3a4a5a;
+    --ink-soft: #8b98a5;
+    --accent: #ff8a5b;
+    --mint: #5fc9a3;
+    --track: #ece9e3;
+    --line: #ece9e3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "ZCOOL KuaiLe", "Baloo 2", -apple-system, "PingFang SC", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 32px 16px;
+  }
+
+  .phone {
+    width: 380px; max-width: 100%;
+    background: var(--panel);
+    border-radius: 40px;
+    padding: 26px 24px 22px;
+    box-shadow: 0 24px 50px -30px rgba(60,90,120,.4);
+  }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; }
+  .brand { font-size: 18px; font-weight: 800; font-family: "Baloo 2", "ZCOOL KuaiLe", sans-serif; color: var(--accent); }
+  .brand span { color: var(--ink-soft); font-weight: 400; font-size: 14px; margin-left: 4px; }
+  .route-pill {
+    display: flex; align-items: center; gap: 5px;
+    background: var(--track); color: var(--ink);
+    font-size: 13px; padding: 8px 12px; border-radius: 999px;
+    border: none; cursor: pointer; font-family: inherit;
+  }
+  .route-pill .caret { font-size: 10px; color: var(--ink-soft); }
+
+  /* 整体进度环 */
+  .hero { display: flex; flex-direction: column; align-items: center; margin: 26px 0 24px; }
+  .ring-wrap { position: relative; width: 180px; height: 180px; }
+  .ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .bg { fill: none; stroke: var(--track); stroke-width: 12; }
+  .ring .fg { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 1.2s cubic-bezier(.22,1,.36,1); }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-center .pct { font-size: 42px; font-weight: 800; font-family: "Baloo 2", "ZCOOL KuaiLe", sans-serif; line-height: 1; }
+  .ring-center .pct small { font-size: 21px; }
+  .ring-center .lbl { font-size: 12px; color: var(--ink-soft); margin-top: 6px; letter-spacing: 1px; }
+  .hero .done { margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+
+  /* 当前路段 */
+  .section { border-top: 1px solid var(--line); padding-top: 20px; }
+  .section .sec-title { font-size: 12px; color: var(--ink-soft); letter-spacing: 1px; }
+  .segment .sec-nodes { display: flex; align-items: baseline; justify-content: space-between; margin-top: 8px; }
+  .segment .sec-nodes .names { font-size: 17px; }
+  .segment .sec-nodes .names .cur { color: var(--accent); font-weight: 700; }
+  .segment .sec-nodes .remain { font-size: 13px; color: var(--ink-soft); }
+  .segment .bar { height: 10px; background: var(--track); border-radius: 999px; margin-top: 12px; overflow: hidden; }
+  .segment .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width 1.2s cubic-bezier(.22,1,.36,1); }
+
+  /* 今日数据 */
+  .today {
+    display: flex; justify-content: center; gap: 26px;
+    padding-top: 18px; font-size: 13px; color: var(--ink-soft);
+  }
+  .today b { color: var(--ink); font-weight: 700; font-size: 15px; }
+
+  /* 所有节点 */
+  .nodes { margin-top: 2px; }
+  .node { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 0 9px 26px; }
+  .node::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .node:first-child::before { top: 50%; }
+  .node:last-child::before { bottom: 50%; }
+  .dot {
+    position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; border: 2px solid var(--line);
+    display: grid; place-items: center; font-size: 11px; z-index: 1;
+  }
+  .node.done .dot { background: var(--mint); border-color: var(--mint); color: #fff; }
+  .node.now .dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px rgba(255,138,91,.18); }
+  .node .nname { font-size: 15px; flex: 1; }
+  .node.done .nname { color: var(--ink-soft); }
+  .node.now .nname { font-weight: 700; }
+  .node .ndist { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+  .node .tm { font-size: 11px; color: var(--accent); background: rgba(255,138,91,.14); padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+
+  .foot { margin-top: 16px; text-align: center; font-size: 11px; color: var(--ink-soft); }
+
+  /* 线路切换弹层 */
+  .overlay { position: fixed; inset: 0; z-index: 10; background: rgba(40,50,60,.32); display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .22s; }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .sheet { width: 380px; max-width: 100%; background: var(--panel); border-radius: 28px 28px 0 0; padding: 22px 20px 30px; transform: translateY(100%); transition: transform .28s cubic-bezier(.22,1,.36,1); }
+  .overlay.show .sheet { transform: translateY(0); }
+  .sheet h3 { font-size: 15px; margin-bottom: 14px; }
+  .opt { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--bg); border: none; border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; font-family: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+  .opt.active { outline: 2px solid var(--accent); }
+  .opt .nm { flex: 1; font-weight: 700; }
+  .opt .pr { font-size: 12px; color: var(--ink-soft); }
+  .opt .cur { color: var(--accent); font-size: 12px; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <main class="phone">
+    <div class="topbar">
+      <div class="brand">StepJoy<span>云旅行</span></div>
+      <button class="route-pill" id="routePill">🚴 环湖漫游 <span class="caret">▾</span></button>
+    </div>
+
+    <section class="hero">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120">
+          <circle class="bg" cx="60" cy="60" r="54"></circle>
+          <circle class="fg" id="ringFg" cx="60" cy="60" r="54"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="pct"><span id="pct">0</span><small>%</small></div>
+          <div class="lbl">线路完成</div>
+        </div>
+      </div>
+      <div class="done" id="doneText">已完成 0 / 0 km</div>
+    </section>
+
+    <section class="section segment">
+      <div class="sec-title">当前路段</div>
+      <div class="sec-nodes">
+        <div class="names"><span id="segPrev">—</span> <span style="color:var(--ink-soft)">→</span> <span class="cur" id="segNext">—</span></div>
+        <div class="remain" id="segRemain">还差 0 km</div>
+      </div>
+      <div class="bar"><i id="segBar"></i></div>
+    </section>
+
+    <section class="section today">
+      <span>👣 今日 <b id="todaySteps">0</b> 步</span>
+      <span>📍 今日 <b id="todayKm">0</b> km</span>
+    </section>
+
+    <section class="section">
+      <div class="sec-title">线路节点</div>
+      <div class="nodes" id="nodes"></div>
+    </section>
+
+    <div class="foot">本地 · 数据不上传</div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="sheet">
+      <h3>选择线路</h3>
+      <div id="sheetList"></div>
+    </div>
+  </div>
+
+  <script>
+    const routes = [
+      { name:'环湖漫游', emoji:'🚴', totalKm:60, steps:128450, doneKm:25.8, todaySteps:6240, todayKm:4.7,
+        nodes:[{name:'湖畔码头',km:0},{name:'樱花亭',km:12},{name:'白鹭洲',km:28},{name:'观景台',km:45},{name:'湖心岛',km:60}] },
+      { name:'山海步道', emoji:'⛰️', totalKm:120, steps:45200, doneKm:18.6, todaySteps:3180, todayKm:2.4,
+        nodes:[{name:'山麓驿站',km:0},{name:'溪谷营地',km:20},{name:'云海垭口',km:45},{name:'高山草甸',km:70},{name:'观海台',km:95},{name:'山顶灯塔',km:120}] },
+      { name:'城市散步', emoji:'🏙️', totalKm:15, steps:8900, doneKm:3.4, todaySteps:1050, todayKm:0.8,
+        nodes:[{name:'中央公园',km:0},{name:'老城街区',km:4},{name:'江畔大道',km:9},{name:'城市阳台',km:15}] }
+    ];
+
+    let current = 0;
+    const $ = s => document.querySelector(s);
+    const R = 54, C = 2 * Math.PI * R;
+
+    function calc(r) {
+      const d = r.doneKm;
+      const pct = Math.min(d / r.totalKm * 100, 100);
+      let next = null, nextIdx = -1;
+      for (let i = 0; i < r.nodes.length; i++) {
+        if (r.nodes[i].km > d) { next = r.nodes[i]; nextIdx = i; break; }
+      }
+      const prev = nextIdx > 0 ? r.nodes[nextIdx - 1] : r.nodes[r.nodes.length - 1];
+      let segTotal, segDone, remain, segPct;
+      if (next) {
+        segTotal = next.km - prev.km;
+        segDone = d - prev.km;
+        remain = +(next.km - d).toFixed(1);
+        segPct = Math.min(segDone / segTotal * 100, 100);
+      } else {
+        segDone = segTotal = remain = 0; segPct = 100;
+      }
+      return { pct, prev, next, nextIdx, remain, segPct };
+    }
+
+    function animate() {
+      document.querySelectorAll('[data-count]').forEach(el => {
+        const target = parseFloat(el.dataset.count);
+        const dur = 1000, t0 = performance.now();
+        function tick(t) {
+          const p = Math.min((t - t0) / dur, 1);
+          const e = 1 - Math.pow(1 - p, 3);
+          const v = target * e;
+          el.textContent = Number.isInteger(target) ? Math.round(v).toLocaleString('zh-CN') : v.toFixed(1);
+          if (p < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function renderNodes(r, c) {
+      const wrap = $('#nodes');
+      wrap.innerHTML = '';
+      r.nodes.forEach((n, i) => {
+        let cls = '', dot = '', tm = '';
+        if (c.next && i === c.nextIdx) { cls = 'now'; tm = '进行中'; }
+        else if (n.km < r.doneKm) { cls = 'done'; dot = '✓'; }
+        else if (i === r.nodes.length - 1) { dot = '🎉'; }
+        const div = document.createElement('div');
+        div.className = 'node' + (cls ? ' ' + cls : '');
+        div.innerHTML = `
+          <span class="dot">${dot}</span>
+          <span class="nname">${n.name}</span>
+          ${tm ? '<span class="tm">' + tm + '</span>' : ''}
+          <span class="ndist">${n.km} km</span>`;
+        wrap.appendChild(div);
+      });
+    }
+
+    function render() {
+      const r = routes[current];
+      const c = calc(r);
+
+      $('#routePill').innerHTML = `${r.emoji} ${r.name} <span class="caret">▾</span>`;
+
+      $('#pct').dataset.count = c.pct; $('#pct').textContent = '0';
+      $('#doneText').textContent = `已完成 ${r.doneKm} / ${r.totalKm} km`;
+
+      $('#ringFg').style.strokeDasharray = C;
+      $('#ringFg').style.strokeDashoffset = C;
+      requestAnimationFrame(() => { $('#ringFg').style.strokeDashoffset = C * (1 - c.pct / 100); });
+
+      $('#segPrev').textContent = c.prev.name;
+      $('#segNext').textContent = c.next ? c.next.name : '终点';
+      $('#segRemain').textContent = c.next ? `还差 ${c.remain} km` : '已抵达 🎉';
+      $('#segBar').style.width = '0';
+      requestAnimationFrame(() => { $('#segBar').style.width = c.segPct + '%'; });
+
+      $('#todaySteps').dataset.count = r.todaySteps; $('#todaySteps').textContent = '0';
+      $('#todayKm').dataset.count = r.todayKm; $('#todayKm').textContent = '0';
+
+      renderNodes(r, c);
+      renderSheet();
+      animate();
+    }
+
+    function renderSheet() {
+      $('#sheetList').innerHTML = '';
+      routes.forEach((r, i) => {
+        const p = Math.min((r.doneKm / r.totalKm) * 100, 100).toFixed(1);
+        const btn = document.createElement('button');
+        btn.className = 'opt' + (i === current ? ' active' : '');
+        btn.innerHTML = `<span>${r.emoji}</span><span class="nm">${r.name}</span><span class="pr">${r.doneKm}/${r.totalKm} km · ${p}%</span>${i === current ? '<span class="cur">当前</span>' : ''}`;
+        btn.onclick = () => { current = i; closeSheet(); render(); };
+        $('#sheetList').appendChild(btn);
+      });
+    }
+
+    function openSheet() { $('#overlay').classList.add('show'); }
+    function closeSheet() { $('#overlay').classList.remove('show'); }
+    $('#routePill').onclick = openSheet;
+    $('#overlay').addEventListener('click', e => { if (e.target === $('#overlay')) closeSheet(); });
+
+    render();
+  </script>
+</body>
+</html>
