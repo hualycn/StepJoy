@@ -37,6 +37,8 @@ struct RoutePickerSheet: View {
             }
         }
         .padding(20)
+        // 不透明主题底色：覆盖系统 sheet 的半透明材质，避免暗色模式下透出主页内容。
+        .background(Theme.Colors.background.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .onAppear {
             // 默认展开当前线路，其余收起。
@@ -156,7 +158,7 @@ struct RoutePickerSheet: View {
     /// 选择页专用的精简节点行：仅区分完成（绿）/未完成（灰），不显示“进行中”。
     private func compactNodeList(_ nodes: [NodeDisplayItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(nodes.enumerated()), id: \.element.id) { index, node in
+            ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
                 HStack(alignment: .top, spacing: 10) {
                     nodeColor(node.status)
                         .frame(width: 3)

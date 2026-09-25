@@ -97,6 +97,23 @@ enum RouteDisplayBuilder {
         )
     }
 
+    /// 关键节点索引：起点 / 上一个已到达 / 当前目标 / 终点，按“序列位置”去重。
+    /// 环线首尾为同一节点实体（同一 id）时，按 id 去重会误删终点，因此必须按索引去重。
+    static func keyNodeIndexes(statuses: [NodeStatus]) -> [Int] {
+        guard !statuses.isEmpty else { return [] }
+        let start = 0
+        let previous = statuses.lastIndex(where: { $0 == .completed })
+        let next = statuses.firstIndex(where: { $0 == .current })
+        let end = statuses.count - 1
+        var result: [Int] = []
+        var seen: Set<Int> = []
+        for candidate in [start, previous, next, end] {
+            guard let index = candidate, index >= 0, index < statuses.count, seen.insert(index).inserted else { continue }
+            result.append(index)
+        }
+        return result
+    }
+
     /// 节点状态规则（与主界面保持一致）：
     /// 未开始时仅起点进行中；否则下一节点进行中、已越过的完成、终点未达为终点态、其余未达到。
     static func status(

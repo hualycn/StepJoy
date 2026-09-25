@@ -18,9 +18,11 @@ struct NodeTimeline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(nodes.enumerated()), id: \.element.id) { index, node in
+            // 身份用序列位置（offset）而非节点 id：环线首尾为同一节点实体时 id 会重复，
+            // 若以 id 作为 ForEach 身份会导致渲染异常；.id(index) 同时保证 scrollTo 定位唯一。
+            ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
                 NodeRow(item: node, isLast: index == nodes.count - 1)
-                    .id(node.id)
+                    .id(index)
             }
         }
     }

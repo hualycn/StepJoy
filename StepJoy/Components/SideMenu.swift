@@ -100,12 +100,9 @@ struct SideMenuView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("StepJoy")
+                    Text("趣步")
                         .font(.title3.weight(.heavy))
                         .foregroundStyle(Theme.Colors.accent)
-                    Text("趣步")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.inkSoft)
                 }
                 Text("把每天的走路变成一场云旅行")
                     .font(.caption)
@@ -332,12 +329,9 @@ private struct AboutContent: View {
 
             VStack(spacing: 5) {
                 HStack(spacing: 8) {
-                    Text("StepJoy")
+                    Text("趣步")
                         .font(.title2.weight(.heavy))
                         .foregroundStyle(Theme.Colors.accent)
-                    Text("趣步")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.Colors.inkSoft)
                 }
                 Text("版本 \(AppInfo.version)")
                     .font(.caption)

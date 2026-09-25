@@ -29,6 +29,8 @@ final class MainViewModel {
     var lifetimeSteps = 0
     var lifetimeDistance = 0.0
     var progressResult: RouteProgressResult = .zero
+    /// 当前线路上的虚拟位置（GCJ-02，与底图坐标系一致，由里程插值得出）。无坐标/无线路时为 nil。
+    private(set) var virtualPosition: (latitude: Double, longitude: Double)?
     var celebratedNode: RouteNode?
     var authorizationDenied = false
     var errorMessage: String?
@@ -55,6 +57,16 @@ final class MainViewModel {
 
     var sortedSegments: [RouteSegment] {
         currentRoute?.segments.sorted { $0.order < $1.order } ?? []
+    }
+
+    /// 当前线路节点坐标（与 routeNodeDistances 对齐）。
+    var routeCoordinates: [(latitude: Double?, longitude: Double?)] {
+        sortedSegments.map { ($0.node.latitude, $0.node.longitude) }
+    }
+
+    /// 当前线路节点距起点里程（单调递增，末项为总长）。
+    var routeNodeDistances: [Double] {
+        sortedSegments.map(\.distanceFromStart)
     }
 
     var displayModel: RouteProgressViewModel? {
@@ -112,14 +124,10 @@ final class MainViewModel {
             let state = try store.loadState()
             routes = try routeProvider.loadRoutes()
 
-            if let saved = state.currentRoute, let matched = routes.first(where: { $0.id == saved.id }) {
-                currentRoute = matched
-            } else {
-                currentRoute = routes.first
-                if let route = currentRoute {
-                    state.currentRoute = route
-                    try store.saveState(state)
-                }
+            // 仅恢复用户曾选中的线路；首次使用不默认选线，保持为空，
+            // 由主界面引导用户点击右上角「选择线路」主动挑选。
+            if let saved = state.currentRoute {
+                currentRoute = routes.first(where: { $0.id == saved.id })
             }
 
             buildSummaries()
@@ -148,7 +156,8 @@ final class MainViewModel {
             if let route = currentRoute {
                 let state = try store.loadState()
                 // 全局增量游标：所有线路共用，切换线路不会让同一时间窗的步数被重复计入多条线路。
-                let since = state.lastSyncAt
+                // nil = 尚未同步过任何数据，首次从最早期限开始拉取（由 HealthKit 按授权时间窗返回）。
+                let since = state.lastSyncAt ?? .distantPast
                 // 同步目标锁定为 fetch 开始时的当前线路：即使 fetch 期间发生线路切换，
                 // 这段增量也只计入切换前的线路，不会落入切换后的线路。
                 let target = (try? store.loadProgress(for: route)) ?? RouteProgress(totalSteps: 0, totalDistance: 0, route: route)
@@ -272,9 +281,16 @@ final class MainViewModel {
     }
 
     private func recompute() {
-        let distances = sortedSegments.map(\.distanceFromStart)
+        let segments = sortedSegments
+        let distances = segments.map(\.distanceFromStart)
         let distance = currentProgress?.totalDistance ?? 0
         progressResult = calculator.calculate(distance: distance, nodeDistances: distances)
+        let coords = segments.map { ($0.node.latitude, $0.node.longitude) }
+        virtualPosition = RoutePositionCalculator.position(
+            coordinates: coords,
+            nodeDistances: distances,
+            distance: distance
+        )
     }
 
     private func refreshToday() async {

@@ -16,7 +16,6 @@ struct SeedDataImporter {
         guard routeCount == 0 else { return }
 
         var nodeCache: [String: RouteNode] = [:]
-        var firstRoute: Route?
 
         for def in SeedData.routes {
             let route = Route(
@@ -33,7 +32,13 @@ struct SeedDataImporter {
                 if let cached = nodeCache[nodeDef.name] {
                     node = cached
                 } else {
-                    node = RouteNode(name: nodeDef.name, emoji: nodeDef.emoji, nodeDescription: nodeDef.description)
+                    node = RouteNode(
+                        name: nodeDef.name,
+                        emoji: nodeDef.emoji,
+                        nodeDescription: nodeDef.description,
+                        latitude: nodeDef.latitude,
+                        longitude: nodeDef.longitude
+                    )
                     nodeCache[nodeDef.name] = node
                     context.insert(node)
                 }
@@ -54,14 +59,12 @@ struct SeedDataImporter {
 
             context.insert(route)
             context.insert(progress)
-
-            if firstRoute == nil {
-                firstRoute = route
-            }
         }
 
         let installedAt = Date.now
-        let state = AppState(installDate: installedAt, currentRoute: firstRoute, lastSyncAt: installedAt)
+        // 首次安装不默认选线：currentRoute 留空，由用户在主页右上角主动选择；
+        // 同步游标仍从安装时刻起算，选线后的首次同步会补计安装以来的步数。
+        let state = AppState(installDate: installedAt, currentRoute: nil, lastSyncAt: installedAt)
         context.insert(state)
         try context.save()
     }

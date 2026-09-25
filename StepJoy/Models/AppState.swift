@@ -18,9 +18,10 @@ final class AppState {
     /// 全局 HealthKit 增量同步游标：最后一次成功同步到线路进度的时间。
     /// 所有线路共用这一个游标，保证每笔步数/距离只计入一次（计入同步时的选中线路），
     /// 切换线路不会让同一时间窗的数据被多条线路重复累计。
-    var lastSyncAt: Date
+    /// 可选类型：nil 表示尚未同步过任何数据；同时兼容旧版存储的轻量迁移（新增属性不强制非空）。
+    var lastSyncAt: Date?
 
-    init(id: UUID = UUID(), installDate: Date = .now, currentRoute: Route? = nil, lastSyncAt: Date = .now) {
+    init(id: UUID = UUID(), installDate: Date = .now, currentRoute: Route? = nil, lastSyncAt: Date? = nil) {
         self.id = id
         self.installDate = installDate
         self.currentRoute = currentRoute

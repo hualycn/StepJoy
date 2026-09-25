@@ -33,6 +33,11 @@ final class MainViewModelTests: XCTestCase {
         await vm.loadAll()
 
         XCTAssertEqual(vm.routes.count, 2)
+        // 首次使用不默认选线：需用户主动选择后才产生进度。
+        XCTAssertNil(vm.currentRoute)
+
+        let first = vm.routes[0]
+        await vm.switchRoute(to: first)
         XCTAssertEqual(vm.currentRoute?.name, "环湖漫游")
 
         health.incrementSteps = 100
@@ -46,7 +51,6 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(vm.currentRoute?.name, "城市散步")
         XCTAssertEqual(vm.currentProgress?.totalSteps ?? 0, 0)
 
-        let first = vm.routes[0]
         await vm.switchRoute(to: first)
         XCTAssertEqual(vm.currentProgress?.totalSteps, 100)
     }
@@ -57,6 +61,7 @@ final class MainViewModelTests: XCTestCase {
         health.incrementDistance = 300
         let vm = makeSUT(health: health)
         await vm.loadAll()
+        await vm.switchRoute(to: vm.routes[0])
         await vm.syncFromHealth()
 
         XCTAssertEqual(vm.currentProgress?.totalSteps, 200)
@@ -68,6 +73,7 @@ final class MainViewModelTests: XCTestCase {
         health.incrementDistance = 12000
         let vm = makeSUT(health: health)
         await vm.loadAll()
+        await vm.switchRoute(to: vm.routes[0])
         await vm.syncFromHealth()
 
         XCTAssertNotNil(vm.celebratedNode)
@@ -130,6 +136,7 @@ final class MainViewModelTests: XCTestCase {
         let health = MockHealthDataProvider()
         let vm = makeSUT(health: health)
         await vm.loadAll()
+        await vm.switchRoute(to: vm.routes[0])
         await vm.syncFromHealth()
 
         health.incrementSteps = 500

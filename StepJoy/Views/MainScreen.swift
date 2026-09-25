@@ -15,9 +15,15 @@ import UIKit
 struct MainScreen: View {
     let viewModel: MainViewModel
     @State private var showRoutePicker = false
+    @State private var showFullScreenMap = false
     @State private var isMenuOpen = false
     @State private var menuDragOffset: CGFloat = 0
     @State private var activeMenuSheet: SideMenuSheet?
+    /// 功能向导标记：仅首次安装后首次进入时弹出（UserDefaults 持久化）。
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
+    @State private var showOnboarding = false
+    /// 累计数据说明弹窗。
+    @State private var showLifetimeInfo = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
@@ -87,11 +93,16 @@ struct MainScreen: View {
                         hero(model)
                             .padding(.vertical, 8)
 
+                        mapCard(model)
+
                         todayCard(model)
 
                         segmentCard(model)
 
                         nodesCard(model)
+                    } else if !viewModel.routes.isEmpty {
+                        // 未选择线路：引导卡指向右上角入口。
+                        selectRouteGuideCard
                     }
 
                     footNote
@@ -122,11 +133,24 @@ struct MainScreen: View {
         .task {
             await viewModel.loadAll()
             await viewModel.syncFromHealth()
+            // 首次安装：主界面渲染完成后弹出功能向导，完成后记录标记不再显示。
+            if !hasSeenOnboarding {
+                try? await Task.sleep(for: .seconds(0.6))
+                showOnboarding = true
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await viewModel.syncFromHealth() }
             }
+        }
+        .sheet(isPresented: $showOnboarding) {
+            OnboardingView {
+                hasSeenOnboarding = true
+                showOnboarding = false
+            }
+            // 向导必须经「跳过 / 开始使用」关闭，确保标记一定写入。
+            .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showRoutePicker) {
             RoutePickerSheet(
@@ -136,6 +160,19 @@ struct MainScreen: View {
                 // 先关闭选择页，再异步切换：切换前会把增量同步到旧线路。
                 showRoutePicker = false
                 Task { await viewModel.switchRoute(to: route) }
+            }
+        }
+        .sheet(isPresented: $showFullScreenMap) {
+            if let route = viewModel.currentRoute {
+                RouteMapFullScreenView(
+                    routeName: route.name,
+                    totalDistance: route.totalDistance,
+                    doneDistance: viewModel.currentProgress?.totalDistance ?? 0,
+                    coordinates: viewModel.routeCoordinates,
+                    nodeDistances: viewModel.routeNodeDistances,
+                    nodes: viewModel.displayModel?.nodes ?? [],
+                    virtualPosition: viewModel.virtualPosition
+                )
             }
         }
     }
@@ -190,12 +227,9 @@ struct MainScreen: View {
             .accessibilityLabel("打开菜单")
 
             HStack(spacing: 4) {
-                Text("StepJoy")
+                Text("趣步")
                     .font(.title3.weight(.heavy))
                     .foregroundStyle(Theme.Colors.accent)
-                Text("趣步")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.Colors.inkSoft)
             }
 
             Spacer()
@@ -218,11 +252,72 @@ struct MainScreen: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+            } else {
+                // 首次使用未选线：右上角常驻高亮入口，引导用户主动选择线路。
+                Button {
+                    showRoutePicker = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "map")
+                        Text("选择线路")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Theme.Colors.accent.opacity(0.12))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("选择线路")
             }
         }
     }
 
     // MARK: - Hero 进度环（裸放背景，视觉焦点）
+
+    /// 未选择线路时的引导卡：不提供点击入口，刻意指引用户去点右上角的「选择线路」按钮。
+    private var selectRouteGuideCard: some View {
+        card {
+            VStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(Theme.Colors.accent.opacity(0.12))
+                        .frame(width: 72, height: 72)
+                    Image(systemName: "map")
+                        .font(.system(size: 30, weight: .medium))
+                        .foregroundStyle(Theme.Colors.accent)
+                }
+
+                Text("选择一条线路，开始云旅行")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.Colors.ink)
+
+                Text("挑一条想走的线路，之后的每一步都会沿线前进。\n点击右上角的「选择线路」按钮开始。")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Colors.inkSoft)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.turn.up.right")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("右上角「选择线路」")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(Theme.Colors.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Theme.Colors.accent.opacity(0.12))
+                .clipShape(Capsule())
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+        }
+    }
 
     private func hero(_ model: RouteProgressViewModel) -> some View {
         ProgressRing(
@@ -231,6 +326,22 @@ struct MainScreen: View {
             totalMeters: viewModel.currentRoute?.totalDistance ?? 0
         )
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - 线路地图卡（新增：线路折线 + 虚拟位置，数据与进度环同源）
+
+    private func mapCard(_ model: RouteProgressViewModel) -> some View {
+        MapRouteCard(
+            routeID: viewModel.currentRoute?.id ?? UUID(),
+            routeName: viewModel.currentRoute?.name ?? "",
+            doneDistance: model.totalDistance,
+            totalDistance: viewModel.currentRoute?.totalDistance ?? 0,
+            coordinates: viewModel.routeCoordinates,
+            nodeDistances: viewModel.routeNodeDistances,
+            nodes: model.nodes,
+            virtualPosition: viewModel.virtualPosition,
+            onOpenFullScreen: { showFullScreenMap = true }
+        )
     }
 
     // MARK: - 今日数据卡（今日大字 + 累计一行灰字）
@@ -250,6 +361,25 @@ struct MainScreen: View {
                     todaySubStat(title: "今日步数", value: Formatters.steps(model.todaySteps), unit: "步")
                     Divider().frame(height: 36).padding(.horizontal, 8)
                     todaySubStat(title: "今日距离", value: Formatters.kilometers(model.todayDistance), unit: "km")
+                }
+            }
+            // 累计数据口径说明入口：点问号弹窗解释“安装以来的全部数据”。
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    showLifetimeInfo = true
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.Colors.inkSoft.opacity(0.8))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("累计数据说明")
+                .alert("关于累计数据", isPresented: $showLifetimeInfo) {
+                    Button("知道了", role: .cancel) {}
+                } message: {
+                    Text("累计步数与累计距离是你安装趣步以来的全部数据，为所有线路进度之和，与当前所选线路无关。")
                 }
             }
         }
@@ -305,6 +435,7 @@ struct MainScreen: View {
                 HStack(alignment: .firstTextBaseline) {
                     HStack(spacing: 4) {
                         Text(model.prevName ?? "—")
+                            .foregroundStyle(Theme.Colors.ink)
                         Text("→").foregroundStyle(Theme.Colors.inkSoft)
                         if let emoji = model.nextEmoji {
                             Text(emoji)
@@ -364,13 +495,12 @@ struct MainScreen: View {
                     .onAppear {
                         // 首次进入延迟一帧定位，确保节点视图已完成布局。
                         DispatchQueue.main.async {
-                            proxy.scrollTo(currentNodeID(model), anchor: .center)
+                            proxy.scrollTo(currentNodeIndex(model), anchor: .center)
                         }
                     }
-                    .onChange(of: currentNodeID(model)) { _, newID in
-                        guard let newID else { return }
+                    .onChange(of: currentNodeIndex(model)) { _, newIndex in
                         withAnimation(.easeInOut(duration: 0.3)) {
-                            proxy.scrollTo(newID, anchor: .center)
+                            proxy.scrollTo(newIndex, anchor: .center)
                         }
                     }
                 }
@@ -378,9 +508,11 @@ struct MainScreen: View {
         }
     }
 
-    /// 当前进行中节点；若无（已走完全程）则定位到最后一个节点。
-    private func currentNodeID(_ model: RouteProgressViewModel) -> UUID? {
-        model.nodes.first(where: { $0.status == .current })?.id ?? model.nodes.last?.id
+    /// 当前进行中节点的行索引；无进行中（已走完全程）则定位到最后一个节点。
+    /// 用索引而非节点 id：环线首尾为同一节点实体（id 相同），按 id 定位会滚到第一行。
+    private func currentNodeIndex(_ model: RouteProgressViewModel) -> Int {
+        guard !model.nodes.isEmpty else { return 0 }
+        return model.nodes.firstIndex(where: { $0.status == .current }) ?? (model.nodes.count - 1)
     }
 
     private var footNote: some View {
