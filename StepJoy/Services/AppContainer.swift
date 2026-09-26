@@ -19,17 +19,32 @@ struct AppContainer {
             routeProvider: SwiftDataRouteProvider(context: modelContext),
             store: SwiftDataProgressStore(context: modelContext),
             calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()]
+            celebrationRules: [NodeCrossedRule()],
+            modelContext: modelContext
         )
     }
 
+    /// 伙伴进度服务：纯逻辑 + SwiftData 写入，真实与 Preview 共用同一实现。
+    func makeCompanionService() -> CompanionProgressService {
+        CompanionProgressService()
+    }
+
     static func makePreviewViewModel() -> MainViewModel {
-        MainViewModel(
-            healthProvider: MockHealthDataProvider(),
-            routeProvider: MockRouteProvider(),
-            store: MockProgressStore(),
-            calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()]
-        )
+        do {
+            // Preview 用内存容器提供 modelContext（仅 DailyStepRecord 缓存会写入）。
+            let schema = Schema([DailyStepRecord.self])
+            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            return MainViewModel(
+                healthProvider: MockHealthDataProvider(),
+                routeProvider: MockRouteProvider(),
+                store: MockProgressStore(),
+                calculator: ProgressCalculator(),
+                celebrationRules: [NodeCrossedRule()],
+                modelContext: container.mainContext
+            )
+        } catch {
+            fatalError("Preview ModelContainer 创建失败: \(error)")
+        }
     }
 }

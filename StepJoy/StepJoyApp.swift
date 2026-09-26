@@ -3,12 +3,15 @@
 //  StepJoy
 //
 //  职责：应用入口，装配 SwiftData 容器并在首次启动时写入内置线路种子。
-//  依赖：SwiftData（5 个 @Model）、SeedDataImporter。
+//  依赖：SwiftData（10 个 @Model）、SeedDataImporter。
 //  被谁使用：系统（@main）。
 //
 
 import SwiftUI
 import SwiftData
+import OSLog
+
+private let appLogger = Logger(subsystem: "cn.hualy.app.StepJoy", category: "app")
 
 @main
 struct StepJoyApp: App {
@@ -21,19 +24,32 @@ struct StepJoyApp: App {
             RouteSegment.self,
             RouteProgress.self,
             AppState.self,
+            Companion.self,
+            CompanionRouteProgress.self,
+            OvertakeEvent.self,
+            CompanionDiary.self,
+            DailyStepRecord.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
+        // 持久化容器创建失败（例如迁移异常）时降级为内存容器：
+        // 宁可丢失本地进度让用户能打开 App，也不要直接闪退。
         do {
             sharedModelContainer = try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+            appLogger.error("持久化容器创建失败，降级为内存容器: \(error.localizedDescription, privacy: .public)")
+            let memoryConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            do {
+                sharedModelContainer = try ModelContainer(for: schema, configurations: [memoryConfiguration])
+            } catch {
+                fatalError("Could not create even an in-memory ModelContainer: \(error)")
+            }
         }
 
         do {
             try SeedDataImporter.seedIfNeeded(context: sharedModelContainer.mainContext)
         } catch {
-            print("StepJoy seed failed: \(error)")
+            appLogger.error("内置线路种子写入失败: \(error.localizedDescription, privacy: .public)")
         }
     }
 

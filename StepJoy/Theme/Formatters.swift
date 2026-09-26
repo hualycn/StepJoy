@@ -22,6 +22,14 @@ enum Formatters {
         return String(format: "%.1f", km)
     }
 
+    /// 距离格式化：不足 1 km 显示整米（如 "320 m"），否则显示一位小数公里（如 "1.2 km"）。
+    static func distance(_ meters: Double) -> String {
+        if meters < 1000 {
+            return "\(Int(meters.rounded())) m"
+        }
+        return String(format: "%.1f km", meters / 1000)
+    }
+
     static func percent(_ value: Double) -> Int {
         Int(value.rounded())
     }

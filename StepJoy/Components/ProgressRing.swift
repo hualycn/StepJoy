@@ -2,46 +2,45 @@
 //  ProgressRing.swift
 //  StepJoy
 //
-//  职责：展示整体完成进度的环形图（扁平、单色主色）。
-//  依赖：Theme、Formatters。
-//  被谁使用：MainScreen。
+//  职责：圆环进度图形——底环 + 渐变进度弧（圆头收尾），中心内容由调用方叠加。
+//       首页主卡用它画"内外双环"（外环用户、内环伙伴），让完成度有一个明确的视觉落点。
+//  依赖：Theme（主色 / 轨道色）。
+//  被谁使用：HomeTab。
 //
 
 import SwiftUI
 
 struct ProgressRing: View {
-    let overallPercent: Double
-    let completedMeters: Double
-    let totalMeters: Double
+    /// 进度 0~1（越界会收敛，避免画出超过一圈的弧）
+    let progress: Double
+    /// 进度弧的渐变色（首尾同色可让整圈收口更自然）
+    var colors: [Color] = [Color.themeAccent, Color.themeAccentText, Color.themeAccent]
+    var size: CGFloat = 92
+    var lineWidth: CGFloat = 9
 
-    private let ringSize: CGFloat = 160
-    private let lineWidth: CGFloat = 12
+    private var clampedProgress: Double {
+        min(max(progress, 0), 1)
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .stroke(Theme.Colors.track, lineWidth: lineWidth)
-                Circle()
-                    .trim(from: 0, to: max(0, min(overallPercent, 100)) / 100)
-                    .stroke(Theme.Colors.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.8), value: overallPercent)
-                VStack(spacing: 2) {
-                    Text("\(Formatters.percent(overallPercent))%")
-                        .font(.system(size: 38, weight: .bold))
-                        .foregroundStyle(Theme.Colors.ink)
-                        .monospacedDigit()
-                    Text("线路完成")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.inkSoft)
-                }
-            }
-            .frame(width: ringSize, height: ringSize)
+        ZStack {
+            Circle()
+                .stroke(Color.themeTrack, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 
-            Text("已完成 \(Formatters.kilometers(completedMeters)) / \(Formatters.kilometersRounded(totalMeters)) km")
-                .font(.footnote)
-                .foregroundStyle(Theme.Colors.inkSoft)
+            Circle()
+                .trim(from: 0, to: clampedProgress)
+                .stroke(
+                    AngularGradient(
+                        colors: colors,
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                // 从 12 点方向起画，符合"进度从零开始顺时针长出来"的直觉。
+                .rotationEffect(.degrees(-90))
         }
+        .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.6), value: clampedProgress)
+        .accessibilityHidden(true)
     }
 }

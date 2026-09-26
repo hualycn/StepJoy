@@ -22,6 +22,7 @@ struct RouteMapFullScreenView: View {
     let virtualPosition: (latitude: Double, longitude: Double)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var isFollowing = true
     /// 选中节点的行索引。环线首尾为同一节点实体（id 相同），必须按位置区分起点/终点标注。
@@ -113,7 +114,7 @@ struct RouteMapFullScreenView: View {
 
     /// 虚拟位置行进方向（度，正北 0 顺时针）：取所在段方向。
     private var headingDegrees: Double? {
-        guard let vp = virtualPosition, let all = validCoordinates,
+        guard virtualPosition != nil, let all = validCoordinates,
               let index = nextNodeIndex, index > 0, index < all.count else { return nil }
         let a = all[index - 1]
         let b = all[index]
@@ -192,7 +193,7 @@ struct RouteMapFullScreenView: View {
                     }
                     if let vp = virtualPosition {
                         Annotation("", coordinate: CLLocationCoordinate2D(latitude: vp.latitude, longitude: vp.longitude)) {
-                            VirtualPositionMarker(heading: headingDegrees)
+                            VirtualPositionMarker(heading: headingDegrees, isAnimated: !reduceMotion)
                         }
                     }
                     // 身份用序列位置而非节点 id：环线首尾同节点（id 相同）时以 id 作 ForEach 身份会渲染异常。
@@ -207,6 +208,7 @@ struct RouteMapFullScreenView: View {
                                 isStart: item.isStart,
                                 isEnd: item.isEnd,
                                 isSelected: selectedNodeIndex == item.index,
+                                isAnimated: !reduceMotion,
                                 size: .regular
                             )
                             .opacity(selectedNodeIndex == nil || selectedNodeIndex == item.index ? 1 : 0.55)
@@ -280,7 +282,7 @@ struct RouteMapFullScreenView: View {
             if isFollowing { followPosition() }
         } label: {
             Image(systemName: isFollowing ? "location.fill" : "location")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.Colors.accent)
                 .frame(width: 40, height: 40)
                 .background(Theme.Colors.panel)
@@ -345,7 +347,7 @@ struct RouteMapFullScreenView: View {
         let isSelected = selectedNodeIndex == index
         return HStack(spacing: 5) {
             Text(node.emoji.isEmpty ? "·" : node.emoji)
-                .font(.system(size: 12))
+                .font(.system(size: 14))
             Text(node.name)
                 .font(.caption.weight(isSelected ? .bold : .regular))
                 .foregroundStyle(Theme.Colors.ink)
@@ -379,7 +381,7 @@ struct RouteMapFullScreenView: View {
                     selectedNodeIndex = nil
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.Colors.inkSoft)
                         .frame(width: 26, height: 26)
                         .background(Theme.Colors.track)
@@ -404,7 +406,7 @@ struct RouteMapFullScreenView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.Colors.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 4)
         .padding(.horizontal, 16)
     }

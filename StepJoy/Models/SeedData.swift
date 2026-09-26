@@ -31,12 +31,41 @@ struct SeedRouteDefinition {
     let totalDistance: Double
     let difficulty: RouteDifficulty
     let nodes: [SeedNodeDefinition]
+    /// 章节归属（长线路章节才有值）：父线路名 + 章序，线路库据此把章节聚合到父线路下按顺序展示。
+    let chapterInfo: RouteChapterInfo?
+
+    /// 显式初始化器：chapterInfo 带默认值，因此 15 条基础线路的定义不需要改动。
+    init(
+        name: String,
+        summary: String,
+        emoji: String,
+        totalDistance: Double,
+        difficulty: RouteDifficulty,
+        nodes: [SeedNodeDefinition],
+        chapterInfo: RouteChapterInfo? = nil
+    ) {
+        self.name = name
+        self.summary = summary
+        self.emoji = emoji
+        self.totalDistance = totalDistance
+        self.difficulty = difficulty
+        self.nodes = nodes
+        self.chapterInfo = chapterInfo
+    }
 }
 
 enum SeedData {
-    // 15 条内置线路：轻松 5 条（1 个月内）/ 适中 7 条（1–3 个月）/ 挑战 3 条（3 个月以上）。
+    /// 内置内容版本：每次修改内置线路内容（新增线路 / 切分章节 / 修正里程或坐标）都要 +1。
+    /// SeedDataImporter 会据此对老用户做增量同步；不升版本的话修正只对新安装生效。
+    static let version = 4
+
+    /// 线路库 = 15 条基础线路 + 17 条长线路章节。
+    /// 章节由基础线路按节点区间派生（见 chapterRoutes），坐标与父线路完全共用。
+    static let routes: [SeedRouteDefinition] = baseRoutes + chapterRoutes
+
+    // 15 条基础线路：轻松 5 条（1 个月内）/ 适中 7 条（1–3 个月）/ 挑战 3 条（3 个月以上）。
     // 里程为官方/公开报道的全程长度；节点距离为沿公路/运河/徒步线的近似里程。
-    static let routes: [SeedRouteDefinition] = [
+    private static let baseRoutes: [SeedRouteDefinition] = [
         // MARK: 轻松（约 1 周–3 周）
         SeedRouteDefinition(
             name: "徽杭古道",
@@ -52,6 +81,7 @@ enum SeedData {
                 SeedNodeDefinition(name: "下雪堂", emoji: "❄️", description: "山坳里的一站，冬季常积雪", distanceFromStart: 12000, latitude: 30.133662, longitude: 118.813192),
                 SeedNodeDefinition(name: "上雪堂", emoji: "🌲", description: "接近垭口的清幽林地", distanceFromStart: 13000, latitude: 30.134545, longitude: 118.822773),
                 SeedNodeDefinition(name: "蓝天凹", emoji: "⛰️", description: "古道最高点，登顶豁然开朗", distanceFromStart: 14000, latitude: 30.134138, longitude: 118.828434),
+                SeedNodeDefinition(name: "浙基田", emoji: "🌲", description: "徽杭古道浙川入口，松林溪谷相伴", distanceFromStart: 17000, latitude: 30.140200, longitude: 118.842000),
                 SeedNodeDefinition(name: "永来村", emoji: "🏁", description: "终点村落，跨入浙江临安", distanceFromStart: 20000, latitude: 30.146519, longitude: 118.855042),
             ]
         ),
@@ -65,6 +95,7 @@ enum SeedData {
                 SeedNodeDefinition(name: "杨堤码头", emoji: "⛵", description: "漓江精华段起点，渡口启程", distanceFromStart: 0, latitude: 24.992953, longitude: 110.454829),
                 SeedNodeDefinition(name: "浪石村", emoji: "🏘️", description: "江畔古村，山水入画", distanceFromStart: 3000, latitude: 24.977252, longitude: 110.454728),
                 SeedNodeDefinition(name: "全家洲", emoji: "🌾", description: "江心洲绿洲，田园牧歌", distanceFromStart: 5000, latitude: 24.963732, longitude: 110.457969),
+                SeedNodeDefinition(name: "相公山", emoji: "📸", description: "漓江第一湾观景台，云海日出胜地", distanceFromStart: 9000, latitude: 24.940000, longitude: 110.475000),
                 SeedNodeDefinition(name: "九马画山", emoji: "🐎", description: "崖壁天然画作，九马奔腾", distanceFromStart: 13000, latitude: 24.919174, longitude: 110.484146),
                 SeedNodeDefinition(name: "黄布倒影", emoji: "📸", description: "漓江最著名的倒影拍摄点", distanceFromStart: 17000, latitude: 24.922080, longitude: 110.514570),
                 SeedNodeDefinition(name: "兴坪古镇", emoji: "🏯", description: "终点古镇，20 元人民币背景地", distanceFromStart: 20000, latitude: 24.916611, longitude: 110.530606),
@@ -82,7 +113,9 @@ enum SeedData {
                 SeedNodeDefinition(name: "分钟寺桥", emoji: "🌉", description: "东南三环枢纽，京沪高速起点", distanceFromStart: 5000, latitude: 39.862741, longitude: 116.454369),
                 SeedNodeDefinition(name: "刘家窑桥", emoji: "🏘️", description: "南三环东段，宋家庄方向", distanceFromStart: 8000, latitude: 39.857590, longitude: 116.422104),
                 SeedNodeDefinition(name: "木樨园桥", emoji: "🛍️", description: "南三环中段，百荣与大红门商圈", distanceFromStart: 10000, latitude: 39.857970, longitude: 116.399334),
-                SeedNodeDefinition(name: "草桥", emoji: "🌸", description: "南三环西段，花乡与世界花卉大观园", distanceFromStart: 15000, latitude: 39.846914, longitude: 116.348719),
+                // 里程与坐标的一致性：木樨园(10.0)→玉泉营(15.0) 在三环上约 4.5 km，
+                // 草桥紧邻玉泉营（约 0.5 km），因此定在 14.5 km，坐标取该段几何插值点（落在环线折线上）。
+                SeedNodeDefinition(name: "草桥", emoji: "🌸", description: "南三环西段，花乡与世界花卉大观园", distanceFromStart: 14500, latitude: 39.850666, longitude: 116.351434),
                 SeedNodeDefinition(name: "玉泉营桥", emoji: "🌉", description: "西南三环枢纽，京开高速起点", distanceFromStart: 15000, latitude: 39.849855, longitude: 116.346112),
                 SeedNodeDefinition(name: "丽泽桥", emoji: "💼", description: "南三环西端，丽泽金融商务区", distanceFromStart: 19000, latitude: 39.867564, longitude: 116.312541),
                 SeedNodeDefinition(name: "六里桥", emoji: "🚌", description: "西三环南段，六里桥交通枢纽", distanceFromStart: 21000, latitude: 39.884675, longitude: 116.310604),
@@ -90,11 +123,13 @@ enum SeedData {
                 SeedNodeDefinition(name: "航天桥", emoji: "🚀", description: "西三河北段，阜成路与海军总医院", distanceFromStart: 25000, latitude: 39.924142, longitude: 116.310133),
                 SeedNodeDefinition(name: "紫竹桥", emoji: "🌳", description: "西三环北端，紫竹院公园与国家图书馆", distanceFromStart: 27000, latitude: 39.942926, longitude: 116.310388),
                 SeedNodeDefinition(name: "苏州桥", emoji: "🎓", description: "西北三环枢纽，人大与中关村南", distanceFromStart: 29000, latitude: 39.963053, longitude: 116.308699),
+                SeedNodeDefinition(name: "四通桥", emoji: "🛣️", description: "北三环西路，中关村大街南口", distanceFromStart: 31000, latitude: 39.965000, longitude: 116.325000),
+                SeedNodeDefinition(name: "联想桥", emoji: "🛣️", description: "北三环西路，科学院南路路口", distanceFromStart: 33000, latitude: 39.967000, longitude: 116.345000),
                 SeedNodeDefinition(name: "北太平庄桥", emoji: "🎓", description: "北三环西段，北师大方向", distanceFromStart: 35000, latitude: 39.968004, longitude: 116.371351),
                 SeedNodeDefinition(name: "马甸桥", emoji: "🛒", description: "北三环中段，G6 京藏高速起点", distanceFromStart: 36000, latitude: 39.968301, longitude: 116.379894),
-                SeedNodeDefinition(name: "安华桥", emoji: "🏟️", description: "北三环中段，北中轴与奥体方向", distanceFromStart: 37000, latitude: 39.968475, longitude: 116.394536),
-                SeedNodeDefinition(name: "和平西桥", emoji: "🏘️", description: "北三环东段，雍和宫方向", distanceFromStart: 39000, latitude: 39.968532, longitude: 116.417972),
-                SeedNodeDefinition(name: "三元桥", emoji: "✈️", description: "东北三环枢纽，机场高速起点", distanceFromStart: 42000, latitude: 39.958278, longitude: 116.453512),
+                SeedNodeDefinition(name: "安华桥", emoji: "🏟️", description: "北三环中段，北中轴与奥体方向", distanceFromStart: 37300, latitude: 39.968475, longitude: 116.394536),
+                SeedNodeDefinition(name: "和平西桥", emoji: "🏘️", description: "北三环东段，雍和宫方向", distanceFromStart: 39500, latitude: 39.968532, longitude: 116.417972),
+                SeedNodeDefinition(name: "三元桥", emoji: "✈️", description: "东北三环枢纽，机场高速起点", distanceFromStart: 42400, latitude: 39.958278, longitude: 116.453512),
                 SeedNodeDefinition(name: "燕莎桥", emoji: "🏨", description: "东三环北段，使馆区与凯宾斯基", distanceFromStart: 44000, latitude: 39.947896, longitude: 116.461671),
                 SeedNodeDefinition(name: "国贸桥", emoji: "🏁", description: "环线一周，回到起点", distanceFromStart: 48000, latitude: 39.909104, longitude: 116.461841),
             ]
@@ -108,10 +143,12 @@ enum SeedData {
             nodes: [
                 SeedNodeDefinition(name: "鸿门岩", emoji: "⛩️", description: "大朝台起点，五台山门户", distanceFromStart: 0, latitude: 39.056444, longitude: 113.66319),
                 SeedNodeDefinition(name: "东台·望海峰", emoji: "🌅", description: "观云海日出，望海寺矗立台顶", distanceFromStart: 2000, latitude: 39.041756, longitude: 113.667663),
+                SeedNodeDefinition(name: "法云寺", emoji: "🛕", description: "东台到北台途中古寺，石板路驿站", distanceFromStart: 7000, latitude: 39.060000, longitude: 113.620000),
                 SeedNodeDefinition(name: "北台·叶斗峰", emoji: "🏔️", description: "华北屋脊，海拔 3061 米", distanceFromStart: 13000, latitude: 39.08115, longitude: 113.574667),
                 SeedNodeDefinition(name: "中台·翠岩峰", emoji: "🛕", description: "演教寺驻锡，台顶开阔", distanceFromStart: 18000, latitude: 39.050781, longitude: 113.534691),
                 SeedNodeDefinition(name: "西台·挂月峰", emoji: "🌙", description: "月挂峰顶，法雷寺钟声", distanceFromStart: 22000, latitude: 39.038006, longitude: 113.497202),
                 SeedNodeDefinition(name: "狮子窝", emoji: "🦁", description: "林间古寺，琉璃塔下歇脚", distanceFromStart: 27000, latitude: 39.004333, longitude: 113.505735),
+                SeedNodeDefinition(name: "金阁寺", emoji: "🛕", description: "五台山著名古刹，唐代古寺遗址", distanceFromStart: 32000, latitude: 38.980000, longitude: 113.525000),
                 SeedNodeDefinition(name: "南台·锦绣峰", emoji: "🌸", description: "台顶花海，普济寺祈福", distanceFromStart: 38000, latitude: 38.924955, longitude: 113.541295),
                 SeedNodeDefinition(name: "佛母洞", emoji: "🕳️", description: "山崖洞窟，朝台必经之地", distanceFromStart: 41000, latitude: 38.938678, longitude: 113.56821),
                 SeedNodeDefinition(name: "台怀镇", emoji: "🏘️", description: "终点，五台山佛国中心", distanceFromStart: 50000, latitude: 39.003192, longitude: 113.595228),
@@ -130,7 +167,7 @@ enum SeedData {
                 SeedNodeDefinition(name: "将军楼", emoji: "🏯", description: "双层敌楼，将军驻守处", distanceFromStart: 6000, latitude: 40.680501, longitude: 117.308560),
                 SeedNodeDefinition(name: "司马台·天梯", emoji: "🪜", description: "长城最险的直壁阶梯", distanceFromStart: 9000, latitude: 40.658241, longitude: 117.28747500),
                 SeedNodeDefinition(name: "仙女楼", emoji: "🧚", description: "险峰上的玲珑敌楼", distanceFromStart: 14000, latitude: 40.671539, longitude: 117.332625),
-                SeedNodeDefinition(name: "望京楼", emoji: "🔭", description: "长城制高点，晴日可望京城", distanceFromStart: 14000, latitude: 40.668548, longitude: 117.338642),
+                SeedNodeDefinition(name: "望京楼", emoji: "🔭", description: "长城制高点，晴日可望京城", distanceFromStart: 15000, latitude: 40.668548, longitude: 117.338642),
                 SeedNodeDefinition(name: "古北水镇", emoji: "🏘️", description: "终点，长城脚下的水镇", distanceFromStart: 20000, latitude: 40.654264, longitude: 117.277314),
             ]
         ),
@@ -168,7 +205,7 @@ enum SeedData {
                 SeedNodeDefinition(name: "巴东·神农溪", emoji: "🌊", description: "纤夫古道，峡谷溪流", distanceFromStart: 105000, latitude: 31.03944, longitude: 110.331981),
                 SeedNodeDefinition(name: "巫山·神女峰", emoji: "🏔️", description: "巫峡十二峰，神女伫立", distanceFromStart: 136000, latitude: 31.052779, longitude: 110.025007),
                 SeedNodeDefinition(name: "大昌古镇", emoji: "🏯", description: "三峡库区保存最完好的古镇", distanceFromStart: 150000, latitude: 31.08058, longitude: 109.8882),
-                SeedNodeDefinition(name: "瞿塘峡·夔门", emoji: "🏜️", description: "夔门天下雄，十元纸币背景", distanceFromStart: 181000, latitude: 31.038644, longitude: 109.586865),
+                SeedNodeDefinition(name: "瞿塘峡·夔门", emoji: "🏜️", description: "夔门天下雄，十元纸币背景", distanceFromStart: 180500, latitude: 31.038644, longitude: 109.586865),
                 SeedNodeDefinition(name: "白帝城", emoji: "🏯", description: "诗城托孤，刘备托孤之地", distanceFromStart: 182000, latitude: 31.043981, longitude: 109.5736380),
                 SeedNodeDefinition(name: "奉节", emoji: "🏁", description: "三峡终点，诗城奉节", distanceFromStart: 193000, latitude: 31.02, longitude: 109.47),
             ]
@@ -177,17 +214,20 @@ enum SeedData {
             name: "呼伦贝尔草原",
             summary: "从海拉尔穿越大草原到满洲里，呼和诺尔、呼伦湖一路相伴，天苍苍野茫茫的北国风光。",
             emoji: "🐎",
-            totalDistance: 200000,
+            // 里程按节点坐标重算（原 200 km 小于各段直线距离之和，属数据错误）：
+            // 各节点里程 = 沿坐标的累计直线距离向上取整，保证"里程 ≥ 直线距离"这一物理约束成立。
+            totalDistance: 298000,
             difficulty: .moderate,
             nodes: [
                 SeedNodeDefinition(name: "海拉尔·成吉思汗广场", emoji: "🏙️", description: "草原门户，呼伦贝尔首府", distanceFromStart: 0, latitude: 49.234715, longitude: 119.8245420),
-                SeedNodeDefinition(name: "呼和诺尔湖", emoji: "🌊", description: "草原明珠，湖水如镜", distanceFromStart: 25000, latitude: 49.275093, longitude: 119.212111),
-                SeedNodeDefinition(name: "巴尔虎草原", emoji: "⛺", description: "辽阔草场，牛羊成群", distanceFromStart: 73000, latitude: 49.499373, longitude: 118.051747),
+                SeedNodeDefinition(name: "呼和诺尔湖", emoji: "🌊", description: "草原明珠，湖水如镜", distanceFromStart: 45000, latitude: 49.275093, longitude: 119.212111),
+                // 西乌珠尔在巴尔虎草原以东，行进方向自东向西，顺序与原数据相反，此处已修正。
                 SeedNodeDefinition(name: "西乌珠尔", emoji: "🏘️", description: "草原小镇，牧民驿站", distanceFromStart: 95000, latitude: 49.47489, longitude: 118.592051),
-                SeedNodeDefinition(name: "呼伦湖", emoji: "🦢", description: "北方第一大湖，候鸟天堂", distanceFromStart: 151000, latitude: 48.961845, longitude: 117.449503),
-                SeedNodeDefinition(name: "扎赉诺尔·猛犸公园", emoji: "🦣", description: "猛犸象故乡，史前遗迹", distanceFromStart: 185000, latitude: 49.498412, longitude: 117.677857),
-                SeedNodeDefinition(name: "满洲里·套娃广场", emoji: "🎎", description: "中俄风情，套娃地标", distanceFromStart: 196000, latitude: 49.591404, longitude: 117.446432),
-                SeedNodeDefinition(name: "满洲里·国门", emoji: "🏰", description: "终点，国门巍峨", distanceFromStart: 200000, latitude: 49.628363, longitude: 117.354983),
+                SeedNodeDefinition(name: "巴尔虎草原", emoji: "⛺", description: "辽阔草场，牛羊成群", distanceFromStart: 134000, latitude: 49.499373, longitude: 118.051747),
+                SeedNodeDefinition(name: "呼伦湖", emoji: "🦢", description: "北方第一大湖，候鸟天堂", distanceFromStart: 208000, latitude: 48.961845, longitude: 117.449503),
+                SeedNodeDefinition(name: "扎赉诺尔·猛犸公园", emoji: "🦣", description: "猛犸象故乡，史前遗迹", distanceFromStart: 270000, latitude: 49.498412, longitude: 117.677857),
+                SeedNodeDefinition(name: "满洲里·套娃广场", emoji: "🎎", description: "中俄风情，套娃地标", distanceFromStart: 290000, latitude: 49.591404, longitude: 117.446432),
+                SeedNodeDefinition(name: "满洲里·国门", emoji: "🏰", description: "终点，国门巍峨", distanceFromStart: 298000, latitude: 49.628363, longitude: 117.354983),
             ]
         ),
         SeedRouteDefinition(
@@ -216,7 +256,7 @@ enum SeedData {
             totalDistance: 360000,
             difficulty: .moderate,
             nodes: [
-                SeedNodeDefinition(name: "西海镇", emoji: "🏘️", description: "原子城，环湖起点", distanceFromStart: 360000, latitude: 36.997006, longitude: 100.819293),
+                SeedNodeDefinition(name: "西海镇", emoji: "🏘️", description: "原子城，环湖起点", distanceFromStart: 0, latitude: 36.997006, longitude: 100.819293),
                 SeedNodeDefinition(name: "金沙湾", emoji: "🏜️", description: "湖畔沙漠，金色沙丘", distanceFromStart: 32000, latitude: 36.779985, longitude: 100.711522),
                 SeedNodeDefinition(name: "湖东种羊场", emoji: "🐑", description: "湖东牧场，高原牧场风光", distanceFromStart: 55000, latitude: 36.628866, longitude: 100.808541),
                 SeedNodeDefinition(name: "二郎剑", emoji: "🚣", description: "湖中半岛，青海湖地标", distanceFromStart: 95000, latitude: 36.626, longitude: 100.4410),
@@ -374,4 +414,120 @@ enum SeedData {
             ]
         ),
     ]
+
+    // MARK: - 长线路章节
+
+    /// 章节切分规格：从父线路 `nodes[startIndex...endIndex]` 派生一条章节线路。
+    private struct ChapterSpec {
+        let parent: String
+        /// 章节序号（从 1 开始）与总章数
+        let index: Int
+        let count: Int
+        /// 章节起止简称，用于生成线路名
+        let title: String
+        let startIndex: Int
+        let endIndex: Int
+        let difficulty: RouteDifficulty
+        let summary: String
+    }
+
+    /// 超长线路章节化：1148–2140 km 的线路按 6000 步/天折算需要 9–17 个月，
+    /// 用户几乎不可能看到终点，也长期收不到节点反馈。
+    /// 这里把三条长线路按节点切成 4–7 章，每章 150–430 km（约 1.5–3 个月可完成），
+    /// 可单独选择、单独庆祝完成。
+    ///
+    /// 坐标零风险：章节节点直接复用父线路的原始定义（同名节点在导入时也是同一个 RouteNode），
+    /// 不新增任何坐标，因此不会出现"章节与父线路在同一地点有两个不同位置"的问题。
+    private static let chapterSpecs: [ChapterSpec] = [
+        // 河西走廊 1148 km → 4 章（248 / 311 / 272 / 317 km）
+        ChapterSpec(parent: "河西走廊·丝路古道", index: 1, count: 4, title: "兰州→武威",
+                    startIndex: 0, endIndex: 4, difficulty: .moderate,
+                    summary: "从兰州黄河铁桥出发，翻过乌鞘岭进入河西走廊东端，抵达武威雷台汉墓。"),
+        ChapterSpec(parent: "河西走廊·丝路古道", index: 2, count: 4, title: "武威→张掖",
+                    startIndex: 4, endIndex: 8, difficulty: .moderate,
+                    summary: "沿祁连山北麓西行，经永昌骊靬古城、山丹军马场，到张掖七彩丹霞与大佛寺。"),
+        ChapterSpec(parent: "河西走廊·丝路古道", index: 3, count: 4, title: "张掖→玉门",
+                    startIndex: 8, endIndex: 12, difficulty: .moderate,
+                    summary: "过高台、酒泉鼓楼，抵达嘉峪关天下雄关，河西走廊最雄壮的关隘段落。"),
+        ChapterSpec(parent: "河西走廊·丝路古道", index: 4, count: 4, title: "玉门→敦煌",
+                    startIndex: 12, endIndex: 17, difficulty: .moderate,
+                    summary: "经瓜州榆林窟、锁阳城，终点到敦煌鸣沙山月牙泉与莫高窟。"),
+
+        // 京杭大运河 1660 km → 6 章（159 / 343 / 382 / 387 / 207 / 182 km）
+        ChapterSpec(parent: "京杭大运河", index: 1, count: 6, title: "北京→天津",
+                    startIndex: 0, endIndex: 3, difficulty: .moderate,
+                    summary: "从什刹海出发，经通州大运河公园、杨柳青，抵达天津三岔河口。"),
+        ChapterSpec(parent: "京杭大运河", index: 2, count: 6, title: "天津→临清",
+                    startIndex: 3, endIndex: 7, difficulty: .moderate,
+                    summary: "由三岔河口南下，过沧州铁狮子、吴桥杂技大世界、德州四女寺，到临清运河钞关。"),
+        ChapterSpec(parent: "京杭大运河", index: 3, count: 6, title: "临清→徐州",
+                    startIndex: 7, endIndex: 11, difficulty: .moderate,
+                    summary: "经聊城光岳楼、济宁太白楼与微山湖，进入江苏抵达徐州云龙湖。"),
+        ChapterSpec(parent: "京杭大运河", index: 4, count: 6, title: "徐州→扬州",
+                    startIndex: 11, endIndex: 15, difficulty: .moderate,
+                    summary: "沿中运河与里运河南下，过宿迁皂河古镇、淮安清江浦、高邮盂城驿，到扬州瘦西湖。"),
+        ChapterSpec(parent: "京杭大运河", index: 5, count: 6, title: "扬州→苏州",
+                    startIndex: 15, endIndex: 19, difficulty: .moderate,
+                    summary: "从瘦西湖经镇江金山寺、常州青果巷、无锡清名桥，抵达苏州平江路。"),
+        ChapterSpec(parent: "京杭大运河", index: 6, count: 6, title: "苏州→杭州",
+                    startIndex: 19, endIndex: 24, difficulty: .moderate,
+                    summary: "经吴江同里、嘉兴月河街、桐乡乌镇，终点到杭州拱宸桥与西湖。"),
+
+        // 318 川藏线 2140 km → 7 章（309 / 219 / 338 / 333 / 304 / 206 / 431 km）
+        ChapterSpec(parent: "318川藏线", index: 1, count: 7, title: "成都→康定",
+                    startIndex: 0, endIndex: 4, difficulty: .moderate,
+                    summary: "从成都天府广场出发，经雅安碧峰峡、二郎山隧道、泸定桥，抵达康定跑马山。"),
+        ChapterSpec(parent: "318川藏线", index: 2, count: 7, title: "康定→理塘",
+                    startIndex: 4, endIndex: 8, difficulty: .moderate,
+                    summary: "翻折多山、过新都桥摄影天堂，经雅江与剪子弯山，抵达理塘天空之城。"),
+        ChapterSpec(parent: "318川藏线", index: 3, count: 7, title: "理塘→芒康",
+                    startIndex: 8, endIndex: 12, difficulty: .moderate,
+                    summary: "穿毛垭大草原，过巴塘措普沟、金沙江大桥，进入西藏抵达芒康盐井。"),
+        ChapterSpec(parent: "318川藏线", index: 4, count: 7, title: "芒康→怒江七十二拐",
+                    startIndex: 12, endIndex: 16, difficulty: .moderate,
+                    summary: "翻觉巴山、东达山与邦达草原，抵达著名的怒江七十二拐。"),
+        ChapterSpec(parent: "318川藏线", index: 5, count: 7, title: "怒江七十二拐→波密",
+                    startIndex: 16, endIndex: 19, difficulty: .moderate,
+                    summary: "下七十二拐经八宿然乌湖、米堆冰川，抵达波密桃花沟。"),
+        ChapterSpec(parent: "318川藏线", index: 6, count: 7, title: "波密→林芝",
+                    startIndex: 19, endIndex: 23, difficulty: .moderate,
+                    summary: "过通麦天险、鲁朗林海与色季拉山口，抵达林芝桃花村。"),
+        ChapterSpec(parent: "318川藏线", index: 7, count: 7, title: "林芝→拉萨",
+                    startIndex: 23, endIndex: 27, difficulty: .hard,
+                    summary: "沿尼洋河西行，经工布江达、米拉山口、墨竹工卡，终点拉萨布达拉宫。"),
+    ]
+
+    /// 由章节规格派生章节线路。父线路找不到或索引越界时返回 nil（静态数据写错也不会崩溃）。
+    private static var chapterRoutes: [SeedRouteDefinition] {
+        chapterSpecs.compactMap { spec in
+            guard let parent = baseRoutes.first(where: { $0.name == spec.parent }),
+                  parent.nodes.indices.contains(spec.startIndex),
+                  parent.nodes.indices.contains(spec.endIndex),
+                  spec.startIndex < spec.endIndex else {
+                return nil
+            }
+            let baseDistance = parent.nodes[spec.startIndex].distanceFromStart
+            let slice = Array(parent.nodes[spec.startIndex...spec.endIndex])
+            let nodes = slice.map { node in
+                SeedNodeDefinition(
+                    name: node.name,
+                    emoji: node.emoji,
+                    description: node.description,
+                    distanceFromStart: node.distanceFromStart - baseDistance,
+                    latitude: node.latitude,
+                    longitude: node.longitude
+                )
+            }
+            guard let last = nodes.last else { return nil }
+            return SeedRouteDefinition(
+                name: "\(spec.parent)·第\(spec.index)/\(spec.count)章 \(spec.title)",
+                summary: spec.summary,
+                emoji: parent.emoji,
+                totalDistance: last.distanceFromStart,
+                difficulty: spec.difficulty,
+                nodes: nodes,
+                chapterInfo: RouteChapterInfo(parentName: spec.parent, index: spec.index, count: spec.count)
+            )
+        }
+    }
 }

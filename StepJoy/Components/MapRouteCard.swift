@@ -3,10 +3,12 @@
 //  StepJoy
 //
 //  职责：主屏地图卡。展示线路分段折线（未走灰虚线 / 已走主题色实线）+ 虚拟位置（脉冲 + 方向）
-//       + 关键节点标记（起点 / 上一站 / 下一站 / 终点），支持视角跟随开关与全屏入口。
+//       + 关键节点标记（起点 / 上一站 / 下一站 / 终点）+ 伙伴标记，支持视角跟随开关与全屏入口。
+//       标题区只负责"这条线走到哪了"（线路名 + 节点点亮进度 + 线型图例），
+//       里程与百分比由线路页顶部数据卡统一承载，避免同一数字重复出现。
 //       视觉与主屏白卡一致（panel + 圆角 + 极淡投影）。
-//  依赖：Theme、Formatters、NodeDisplayItem、RouteNodeMarker、VirtualPositionMarker。
-//  被谁使用：MainScreen。
+//  依赖：Theme、Formatters、NodeDisplayItem、RouteNodeMarker、VirtualPositionMarker、CompanionMarker。
+//  被谁使用：RouteTab（原 MainScreen）。
 //
 //  隐私：地图仅渲染线路与虚拟位置（公开线路坐标），App 不读取定位、不上传用户数据。
 //
@@ -24,6 +26,16 @@ struct MapRouteCard: View {
     let nodeDistances: [Double]
     let nodes: [NodeDisplayItem]
     let virtualPosition: (latitude: Double, longitude: Double)?
+    /// 伙伴（nil 表示未启用伙伴功能）
+    let companion: Companion?
+    /// 伙伴在地图上的坐标（nil 表示伙伴尚未开始行进）
+    let companionPosition: (latitude: Double, longitude: Double)?
+    /// 伙伴已行进距离（米），用于判断领先/落后
+    let companionDistance: Double
+    /// 伙伴心情
+    let companionMood: CompanionMood
+    /// 节点点亮进度文案（如 "已点亮 3/8 个节点"），空字符串则不展示
+    var nodeProgressText: String = ""
     let onOpenFullScreen: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,7 +113,7 @@ struct MapRouteCard: View {
 
     /// 虚拟位置行进方向（度，正北 0 顺时针）。
     private var headingDegrees: Double? {
-        guard let vp = virtualPosition, let all = validCoordinates else { return nil }
+        guard virtualPosition != nil, let all = validCoordinates else { return nil }
         var index = 0
         while index < nodeDistances.count - 1 && nodeDistances[index + 1] <= doneDistance {
             index += 1
@@ -164,26 +176,46 @@ struct MapRouteCard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text("线路地图")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.inkSoft)
-                .kerning(1)
-            Spacer()
-            Text("已走 \(Formatters.kilometersRounded(doneDistance)) / \(Formatters.kilometersRounded(totalDistance)) km")
-                .font(.caption2)
-                .monospacedDigit()
-                .foregroundStyle(Theme.Colors.inkSoft)
-            Button(action: onOpenFullScreen) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.inkSoft)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.Colors.track)
-                    .clipShape(Circle())
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(routeName)
+                    .font(.themeSectionTitle)
+                    .foregroundStyle(Theme.Colors.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button(action: onOpenFullScreen) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.Colors.track)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("全屏查看地图")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("全屏查看地图")
+
+            HStack(spacing: 10) {
+                if !nodeProgressText.isEmpty {
+                    Text(nodeProgressText)
+                        .foregroundStyle(Theme.Colors.accentText)
+                }
+                legend(color: Theme.Colors.accent, label: "已走", isDashed: false)
+                legend(color: Theme.Colors.inkSoft.opacity(0.5), label: "未走", isDashed: true)
+                Spacer(minLength: 0)
+            }
+            .font(.themeCaption)
+            .foregroundStyle(Theme.Colors.inkSoft)
+        }
+    }
+
+    /// 线型图例：让"实线走了 / 虚线没走"的编码显式可见。
+    private func legend(color: Color, label: String, isDashed: Bool) -> some View {
+        HStack(spacing: 4) {
+            DashedLegendLine()
+                .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: isDashed ? [3, 3] : []))
+                .frame(width: 16, height: 2.5)
+            Text(label)
         }
     }
 
@@ -214,6 +246,17 @@ struct MapRouteCard: View {
                         VirtualPositionMarker(heading: headingDegrees, isAnimated: !reduceMotion, compact: true)
                     }
                 }
+                // 伙伴标记
+                if let companion = companion, let cp = companionPosition {
+                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: cp.latitude, longitude: cp.longitude)) {
+                        CompanionMarker(
+                            companion: companion,
+                            mood: companionMood,
+                            isAhead: companionDistance > doneDistance,
+                            size: 36
+                        )
+                    }
+                }
                 ForEach(keyNodeItems) { item in
                     if let coord = coordinate(at: item.index) {
                         Annotation(
@@ -233,7 +276,9 @@ struct MapRouteCard: View {
                 }
             }
             .frame(height: 200)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("线路地图，\(nodeProgressText)。实线为已走路段，虚线为未走路段")
             .onAppear {
                 cameraPosition = .rect(fitRect)
             }
@@ -257,7 +302,7 @@ struct MapRouteCard: View {
                 if isFollowing { followPosition() }
             } label: {
                 Image(systemName: isFollowing ? "location.fill" : "location")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.Colors.accent)
                     .frame(width: 34, height: 34)
                     .background(Theme.Colors.panel)
@@ -282,7 +327,17 @@ struct MapRouteCard: View {
         .frame(maxWidth: .infinity)
         .frame(height: 200)
         .background(Theme.Colors.track.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+    }
+}
+
+/// 图例用短线（配合 StrokeStyle 的 dash 表达实线/虚线）。
+private struct DashedLegendLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }
 
@@ -305,6 +360,10 @@ struct MapRouteCard: View {
             NodeDisplayItem(id: UUID(), name: "终点码头", emoji: "🏁", nodeDescription: "", distanceFromStart: 60000, status: .finish),
         ],
         virtualPosition: (30.615, 114.335),
+        companion: nil,
+        companionPosition: nil,
+        companionDistance: 0,
+        companionMood: .neutral,
         onOpenFullScreen: {}
     )
     .padding(18)

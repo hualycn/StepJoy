@@ -32,8 +32,11 @@ final class MockHealthDataProvider: HealthDataProvider {
         HealthSnapshot(steps: totalSteps, distance: totalDistance)
     }
 
-    func fetchIncrement(from: Date, to: Date) async throws -> HealthSnapshot {
-        HealthSnapshot(steps: incrementSteps, distance: incrementDistance)
+    func fetchIncrement(from: Date, anchor: HealthSyncAnchor) async throws -> HealthIncrement {
+        HealthIncrement(
+            snapshot: HealthSnapshot(steps: incrementSteps, distance: incrementDistance),
+            anchor: .empty
+        )
     }
 
     /// 模拟用户是否尚未决定授权（true 时 requestAuthorization 才会触发“弹窗”）。

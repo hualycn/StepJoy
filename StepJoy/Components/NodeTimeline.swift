@@ -48,18 +48,18 @@ private struct NodeRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.name)
-                        .font(.system(size: 15, weight: item.status == .current ? .bold : .regular))
+                        .font(.system(size: 16, weight: item.status == .current ? .bold : .regular))
                         .foregroundStyle(nameColor)
                     Spacer(minLength: 8)
                     Text("\(Formatters.kilometersRounded(item.distanceFromStart)) km")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Theme.Colors.inkSoft)
                 }
 
                 if item.status == .current, !item.nodeDescription.isEmpty {
                     Text(item.nodeDescription)
-                        .font(.system(size: 13))
+                        .font(.system(size: 15))
                         .foregroundStyle(Theme.Colors.ink.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)

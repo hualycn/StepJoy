@@ -30,6 +30,10 @@ final class MockProgressStore: ProgressStoring {
         progresses[route.id]
     }
 
+    func loadAllProgress() throws -> [UUID: RouteProgress] {
+        progresses
+    }
+
     func saveProgress(_ progress: RouteProgress) throws {
         progresses[progress.route.id] = progress
     }

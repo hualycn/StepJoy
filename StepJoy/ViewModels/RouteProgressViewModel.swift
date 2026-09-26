@@ -30,33 +30,80 @@ struct RouteSummary: Identifiable {
     var id: UUID { route.id }
     let route: Route
     let doneDistance: Double
+    /// 完成度百分比（0~100，不是 0~1 的比例）
     let percent: Double
+    /// 该线路累计步数（「我的旅程」汇总累计步数用）
+    let totalSteps: Int
 }
 
 struct RouteProgressViewModel {
-    let routeName: String
-    let routeSummary: String
-    let routeEmoji: String
+    /// 上一个已到达节点名（未开始为 nil）
     let prevName: String?
+    /// 下一个目标节点名（已完成为 nil）
     let nextName: String?
-    let nextEmoji: String?
-    let nextDescription: String?
+    /// 距下一个节点的剩余距离（米）
     let remaining: Double
-    let overallPercent: Double
-    let segmentPercent: Double
+    /// 全部节点展示项（含状态）
     let nodes: [NodeDisplayItem]
-    let totalSteps: Int
-    let totalDistance: Double
-    let todaySteps: Int
-    let todayDistance: Double
+}
+
+/// 当前路段展示项（线路页「当前路段」卡片用）：上一个节点 → 下一个节点、段内进度与剩余。
+struct SegmentDisplayItem {
+    /// 上一个已到达节点（本段起点）
+    let from: NodeDisplayItem
+    /// 下一个目标节点（本段终点）
+    let to: NodeDisplayItem
+    /// 本段总长（米）
+    let segmentLength: Double
+    /// 本段已走（米）
+    let covered: Double
+    /// 本段完成度（0~100）
+    let percent: Double
+    /// 距下一节点剩余（米）
+    let remaining: Double
+    /// 是否已抵达终点
+    let isFinished: Bool
 }
 
 /// 节点展示构建器：集中维护“分段 + 已完成距离 → 节点展示项（含状态）”的规则，
 /// 供主界面与线路选择页共用，保证两处节点状态判定一致。
 enum RouteDisplayBuilder {
-    /// 线路分段按 order 升序排列。
-    static func sortedSegments(for route: Route) -> [RouteSegment] {
-        route.segments.sorted { $0.order < $1.order }
+    /// 由节点列表与进度结果派生「当前路段」展示项。
+    /// 已抵达终点时 nextIndex 为 nil，此时回落到最后一段并标记 isFinished，保证卡片不会突然消失。
+    /// - Returns: 节点不足两个、或索引越界时返回 nil。
+    static func segmentDisplay(
+        nodes: [NodeDisplayItem],
+        result: RouteProgressResult,
+        doneDistance: Double
+    ) -> SegmentDisplayItem? {
+        guard nodes.count >= 2 else { return nil }
+        let lastIndex = nodes.count - 1
+        let isFinished = result.nextIndex == nil
+        let toIndex = result.nextIndex ?? lastIndex
+        guard nodes.indices.contains(toIndex) else { return nil }
+        let fromIndex = min(max(result.prevIndex ?? 0, 0), max(toIndex - 1, 0))
+        guard nodes.indices.contains(fromIndex) else { return nil }
+
+        let from = nodes[fromIndex]
+        let to = nodes[toIndex]
+        let segmentLength = max(to.distanceFromStart - from.distanceFromStart, 0)
+        // 同里程节点（线路数据里首尾同址等情况）会算出零长段，此时按"是否已越过该点"取值，
+        // 避免出现"已走 0 m 但进度 100%"的矛盾显示。
+        let percent: Double
+        if segmentLength > 0 {
+            percent = min(max(result.segmentPercent, 0), 100)
+        } else {
+            percent = doneDistance >= to.distanceFromStart ? 100 : 0
+        }
+        return SegmentDisplayItem(
+            from: from,
+            to: to,
+            segmentLength: segmentLength,
+            covered: min(max(doneDistance - from.distanceFromStart, 0), segmentLength),
+            percent: percent,
+            remaining: max(result.remaining, 0),
+            isFinished: isFinished
+        )
     }
 
     /// 核心构建：由分段、已完成距离与“下一节点索引”生成节点展示项。
@@ -81,20 +128,6 @@ enum RouteDisplayBuilder {
                 )
             )
         }
-    }
-
-    /// 便捷构建：直接由线路与已完成距离生成节点展示项（内部计算下一节点索引）。
-    static func nodeItems(for route: Route, doneDistance: Double) -> [NodeDisplayItem] {
-        let segments = sortedSegments(for: route)
-        let result = ProgressCalculator().calculate(
-            distance: doneDistance,
-            nodeDistances: segments.map(\.distanceFromStart)
-        )
-        return nodeItems(
-            segments: segments,
-            doneDistance: doneDistance,
-            nextIndex: result.nextIndex
-        )
     }
 
     /// 关键节点索引：起点 / 上一个已到达 / 当前目标 / 终点，按“序列位置”去重。

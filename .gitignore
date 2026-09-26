@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.swiftpm/
+.swiftpm/
+
+# 根目录临时截图/导出图（素材请归档到 docs/assets/，不要散落在仓库根目录）
+/*.png
+/*.jpg
+/*.jpeg
+
+# 本地素材归档（App Store 展示图 / 背景图，约 20MB）。
+# 默认不入库以保持仓库轻量；需要随仓库保存时，删除下面这一行即可。
+/docs/assets/

@@ -1,0 +1,137 @@
+//
+//  CompanionDialogueEngine.swift
+//  StepJoy
+//
+//  职责：伙伴对话引擎，根据场景（领先/落后/接近/超越/到达节点等）生成对话文案。
+//  依赖：Companion、CompanionMood、CompanionDialogues.json。
+//  被谁使用：HomeTab、CompanionTab、对话气泡组件。
+//
+
+import Foundation
+
+/// 对话触发场景。
+enum DialogueScene: String, CaseIterable {
+    case morningGreeting      // 早晨问候
+    case userAhead            // 用户领先
+    case companionAhead       // 伙伴领先
+    case closeRace            // 并驾齐驱（差距 < 50m）
+    case userOvertakes        // 用户刚超越伙伴
+    case companionOvertakes   // 伙伴刚超越用户
+    case reachNode            // 到达节点
+    case finishLine           // 到达终点
+    case longNoExercise       // 久未运动
+    case eveningReminder      // 晚间提醒
+    case idleChat             // 闲聊
+
+    var title: String {
+        switch self {
+        case .morningGreeting: return "早晨问候"
+        case .userAhead: return "用户领先"
+        case .companionAhead: return "伙伴领先"
+        case .closeRace: return "并驾齐驱"
+        case .userOvertakes: return "用户超越"
+        case .companionOvertakes: return "伙伴超越"
+        case .reachNode: return "到达节点"
+        case .finishLine: return "到达终点"
+        case .longNoExercise: return "久未运动"
+        case .eveningReminder: return "晚间提醒"
+        case .idleChat: return "闲聊"
+        }
+    }
+}
+
+/// 伙伴对话引擎。
+struct CompanionDialogueEngine {
+
+    /// 根据场景和伙伴性格生成对话文案。
+    /// 优先从 CompanionDialogues.json 读取，读取失败时使用内置默认文案。
+    func dialogue(for scene: DialogueScene, companion: Companion, nodeName: String? = nil) -> String {
+        // 尝试从 JSON 资源读取
+        if let jsonDialogue = dialogueFromJSON(scene: scene, personality: companion.personality) {
+            return jsonDialogue
+        }
+        // 内置默认文案
+        return defaultDialogue(for: scene, companion: companion, nodeName: nodeName)
+    }
+
+    /// 根据相对位置自动判断场景并生成对话。
+    func dialogueForPosition(
+        userDistance: Double,
+        companionDistance: Double,
+        companion: Companion,
+        isNewOvertake: Bool = false,
+        nodeName: String? = nil
+    ) -> String {
+        let gap = abs(userDistance - companionDistance)
+
+        if isNewOvertake {
+            return dialogue(for: userDistance > companionDistance ? .userOvertakes : .companionOvertakes, companion: companion)
+        }
+
+        if gap < 50 {
+            return dialogue(for: .closeRace, companion: companion)
+        } else if userDistance > companionDistance {
+            return dialogue(for: .userAhead, companion: companion)
+        } else {
+            return dialogue(for: .companionAhead, companion: companion)
+        }
+    }
+
+    // MARK: - JSON 资源读取
+
+    /// 对话资源只解析一次：引擎会在多个页面的渲染路径里被调用，避免重复读盘 + 解析 JSON。
+    private static var cachedDialogues: [String: Any]?
+
+    private func dialogueFromJSON(scene: DialogueScene, personality: CompanionPersonality) -> String? {
+        let json: [String: Any]
+        if let cached = Self.cachedDialogues {
+            json = cached
+        } else if let url = Bundle.main.url(forResource: "CompanionDialogues", withExtension: "json"),
+                  let data = try? Data(contentsOf: url),
+                  let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            Self.cachedDialogues = parsed
+            json = parsed
+        } else {
+            return nil
+        }
+
+        guard let personalityDict = json[personality.rawValue] as? [String: Any],
+              let dialogues = personalityDict[scene.rawValue] as? [String],
+              !dialogues.isEmpty else {
+            return nil
+        }
+        return dialogues.randomElement()
+    }
+
+    // MARK: - 内置默认文案
+
+    private func defaultDialogue(for scene: DialogueScene, companion: Companion, nodeName: String?) -> String {
+        let isEnergetic = companion.personality == .energetic
+
+        switch scene {
+        case .morningGreeting:
+            return isEnergetic ? "早啊！新的一天，冲！" : "早上好，今天也一起慢慢走吧。"
+        case .userAhead:
+            return isEnergetic ? "你走得好快！等等我呀～" : "你领先了，我会跟上的。"
+        case .companionAhead:
+            return isEnergetic ? "嘿嘿，我在前面等你哦！" : "我先走一步啦，不着急。"
+        case .closeRace:
+            return isEnergetic ? "哇，我们并排了！好有默契！" : "我们走得差不多呢。"
+        case .userOvertakes:
+            return isEnergetic ? "被你超过了！好厉害！" : "你超过我了，真棒。"
+        case .companionOvertakes:
+            return isEnergetic ? "我超过你啦！加油追上来！" : "我先走了，慢慢来。"
+        case .reachNode:
+            let name = nodeName ?? "下一站"
+            return isEnergetic ? "到\(name)了！好开心！" : "到达\(name)了，休息一下吧。"
+        case .finishLine:
+            return isEnergetic ? "我们到终点啦！太棒了！" : "终于到终点了，辛苦了。"
+        case .longNoExercise:
+            return isEnergetic ? "好久没见你走路了，快来一起动起来！" : "最近没怎么走路呢，慢慢恢复就好。"
+        case .eveningReminder:
+            return isEnergetic ? "晚上好！今天走了多少步啦？" : "晚上了，今天的目标完成了吗？"
+        case .idleChat:
+            return isEnergetic ? "今天天气不错，适合走路！" : "路上的风景真好。"
+        }
+    }
+}

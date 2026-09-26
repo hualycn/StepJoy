@@ -13,5 +13,7 @@ protocol ProgressStoring {
     func loadState() throws -> AppState
     func saveState(_ state: AppState) throws
     func loadProgress(for route: Route) throws -> RouteProgress?
+    /// 一次取回全部线路进度（按线路 id 建索引）。线路列表等批量场景用它，避免逐条查询。
+    func loadAllProgress() throws -> [UUID: RouteProgress]
     func saveProgress(_ progress: RouteProgress) throws
 }

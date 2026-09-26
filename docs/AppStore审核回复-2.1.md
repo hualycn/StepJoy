@@ -75,3 +75,25 @@ StepJoy does not operate in a highly regulated industry and does not contain pro
 - 无账号系统 → 无需演示账号，但要在回复中写明「不适用」，避免审核员误判。
 - 截图展示真实功能页（首页进度环、线路、节点时间线），不要只是启动页/登录页。
 - HealthKit 用途描述与代码一致（当前版本仅读取、不写入），回复口径保持一致。
+
+---
+
+## 四、1.1.0 版本补充说明（提交前追加到 Notes）
+
+1.1.0 新增「同行小伙伴」，为避免审核员误判，提交时在 Notes 末尾补一段：
+
+```
+What's new in 1.1.0
+
+This update adds an optional "walking companion" feature. The user can pick one of
+two built-in virtual characters. The companion advances along the same route based
+either on a fixed daily step goal, or on the user's own step count from the previous
+day (read from HealthKit). A local travel diary and a few local notifications
+(companion overtakes you / reaches a landmark / route completed) are generated from
+that progress.
+
+Please note: the companion is a purely local, offline visualization. There is still
+no account system, no user-generated content, no network access, no third-party SDK,
+no advertising and no in-app purchase. Health data continues to be read on-device
+only and is never uploaded.
+```

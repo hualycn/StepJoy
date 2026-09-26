@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 ROOT = Path("/Users/sunhualei/projects/StepJoy")
-CSV_PATH = ROOT / "routes_coordinates.csv"
+CSV_PATH = ROOT / "support/routes_coordinates.csv"
 SEED_PATH = ROOT / "StepJoy/Models/SeedData.swift"
 
 # ---- 标准 GCJ-02 偏置算法 ----

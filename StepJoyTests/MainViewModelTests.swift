@@ -7,6 +7,7 @@
 //  被谁使用：单元测试。
 //
 
+import SwiftData
 import XCTest
 @testable import StepJoy
 
@@ -17,12 +18,17 @@ final class MainViewModelTests: XCTestCase {
         health: MockHealthDataProvider? = nil,
         store: MockProgressStore? = nil
     ) -> MainViewModel {
-        MainViewModel(
+        // 内存容器提供 modelContext（仅 DailyStepRecord 缓存会写入）。
+        let schema = Schema([DailyStepRecord.self])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try! ModelContainer(for: schema, configurations: [configuration])
+        return MainViewModel(
             healthProvider: health ?? MockHealthDataProvider(),
             routeProvider: MockRouteProvider(),
             store: store ?? MockProgressStore(),
             calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()]
+            celebrationRules: [NodeCrossedRule()],
+            modelContext: container.mainContext
         )
     }
 

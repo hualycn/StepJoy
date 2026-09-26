@@ -2,13 +2,25 @@
 //  Route.swift
 //  StepJoy
 //
-//  职责：线路实体（名称、描述、图标、总长、难度），通过 RouteSegment 关联节点。
+//  职责：线路实体（名称、描述、图标、总长、难度、章节归属），通过 RouteSegment 关联节点。
 //  依赖：SwiftData、RouteSegment、RouteProgress。
 //  被谁使用：RouteProviding 实现、SeedDataImporter、MainViewModel。
 //
 
 import Foundation
 import SwiftData
+
+/// 长线路章节归属：父线路名 + 章序。
+/// 超长线路被切成多条可单独选择的章节线路（见 SeedData.chapterRoutes），
+/// 章节需要知道自己属于哪条线路、排第几章，才能在线路库里聚合展示并按顺序排列。
+struct RouteChapterInfo: Hashable {
+    /// 父线路名称（与父线路 Route.name 完全一致）
+    let parentName: String
+    /// 章序（从 1 开始）
+    let index: Int
+    /// 该线路一共切成几章
+    let count: Int
+}
 
 /// 线路难度。按总里程划分：轻松（短途）/ 适中（中距离）/ 挑战（长距离）。
 /// 持久化用 rawValue 字符串存储，新增字段带默认值以支持 SwiftData 轻量迁移。
@@ -55,6 +67,12 @@ final class Route {
     var totalDistance: Double
     /// 难度原始值（持久化字段）。计算属性 `difficulty` 提供类型安全访问。
     var difficultyRaw: String
+    /// 所属父线路名（仅长线路章节有值，普通线路为空字符串）。
+    var seriesName: String
+    /// 章序（从 1 开始；0 表示这不是一条章节线路）。
+    var chapterIndex: Int
+    /// 章节总数（0 表示这不是一条章节线路）。
+    var chapterCount: Int
     @Relationship(deleteRule: .cascade, inverse: \RouteSegment.route)
     var segments: [RouteSegment]
     @Relationship(deleteRule: .cascade, inverse: \RouteProgress.route)
@@ -65,13 +83,29 @@ final class Route {
         set { difficultyRaw = newValue.rawValue }
     }
 
+    /// 章节归属信息；普通线路为 nil。
+    var chapterInfo: RouteChapterInfo? {
+        guard chapterIndex > 0, !seriesName.isEmpty else { return nil }
+        return RouteChapterInfo(parentName: seriesName, index: chapterIndex, count: chapterCount)
+    }
+
+    /// 章节短标题（如"兰州→武威"）。
+    /// 章节线路名的格式由 SeedData 统一生成（"父线路名·第1/4章 兰州→武威"），
+    /// 这里按同一格式取出后半段；命名不匹配时回退为完整线路名，不会显示空白。
+    var chapterTitle: String {
+        guard let info = chapterInfo else { return name }
+        let prefix = "\(info.parentName)·第\(info.index)/\(info.count)章 "
+        return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
+    }
+
     init(
         id: UUID = UUID(),
         name: String,
         summary: String = "",
         emoji: String = "🚶",
         totalDistance: Double,
-        difficulty: RouteDifficulty = .moderate
+        difficulty: RouteDifficulty = .moderate,
+        chapterInfo: RouteChapterInfo? = nil
     ) {
         self.id = id
         self.name = name
@@ -79,6 +113,9 @@ final class Route {
         self.emoji = emoji
         self.totalDistance = totalDistance
         self.difficultyRaw = difficulty.rawValue
+        self.seriesName = chapterInfo?.parentName ?? ""
+        self.chapterIndex = chapterInfo?.index ?? 0
+        self.chapterCount = chapterInfo?.count ?? 0
         self.segments = []
         self.progress = nil
     }

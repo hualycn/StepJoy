@@ -2,8 +2,8 @@
 //  Theme.swift
 //  StepJoy
 //
-//  职责：集中定义颜色、圆角等 UI 常量。
-//       视觉原则：单一主色（绿）+ 中性灰阶，扁平化，无描边、无阴影、无多余分隔线。
+//  职责：集中定义颜色与圆角常量，自动适配 Light / Dark 模式。
+//  视觉原则：单一主色（橙）+ 中性灰阶，扁平化。
 //  依赖：SwiftUI。
 //  被谁使用：所有 View 与组件。
 //
@@ -11,21 +11,121 @@
 import SwiftUI
 
 enum Theme {
+    // MARK: - 颜色
+
     enum Colors {
         /// 主色：暖橙，用于进度环、强调文字、已到达节点。
-        static let accent = Color(hex: 0xff8a5b)
-        static let background = Color(hex: 0xf8f7f4)
-        static let panel = Color.white
-        static let ink = Color(hex: 0x3a4a5a)
-        static let inkSoft = Color(hex: 0x8b98a5)
-        static let track = Color(hex: 0xece9e3)
+        static let accent = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 1.0, green: 0.65, blue: 0.45, alpha: 1)
+                : UIColor(hex: 0xff8a5b)
+        })
+        /// 强调文字色：主色的加深版本，专用于文字与实心按钮底色。
+        /// 原因：亮橙 #FF8A5B 上的白字对比度仅约 2.3:1、橙字压浅底约 2.2:1，均低于 WCAG AA 的 4.5:1；
+        /// 加深到 #C8501F 后白字对比度约 4.5:1，满足户外可读性要求。
+        /// 亮橙 accent 仅用于填充块、图标、进度环等装饰性场景。
+        static let accentText = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 1.0, green: 0.72, blue: 0.55, alpha: 1)
+                : UIColor(hex: 0xc8501f)
+        })
+        /// 伙伴标记浅橙（地图上的伙伴位置标记）
+        static let companionMarker = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.98, green: 0.78, blue: 0.55, alpha: 1)
+                : UIColor(red: 0.95, green: 0.70, blue: 0.40, alpha: 1)
+        })
+        /// 页面背景：极淡的暖色。白色卡片因此能在页面上自然"浮"起来，不必再靠第二种卡片底色分层。
+        /// 底色比初版再浅一档：大面积铺色时饱和度越高越容易显脏，浅到接近白纸才能让白卡与暖块都站得住。
+        static let background = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.130, green: 0.105, blue: 0.078, alpha: 1)
+                : UIColor(hex: 0xfef6ec)
+        })
+        /// 卡片/面板背景：白色。层级靠间距与投影区分，内容页不再出现两种卡片底色。
+        static let panel = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.141, green: 0.110, blue: 0.086, alpha: 1)
+                : UIColor.white
+        })
+        /// 暖色强调卡片背景：用于嵌入白色卡片或页面上的"暖块"（如线路页端点框、伙伴页强调卡）。
+        /// 底色改为淡橙后，这里必须比页面底色更深一档，否则强调卡会和背景糊在一起。
+        static let cardWarm = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.220, green: 0.165, blue: 0.125, alpha: 1)
+                : UIColor(hex: 0xffe7d3)
+        })
+        /// 主要文字
+        static let ink = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor.white
+                : UIColor(hex: 0x3a4a5a)
+        })
+        /// 次要文字
+        static let inkSoft = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor.lightGray
+                : UIColor(hex: 0x616d79)
+        })
+        /// 三级文字（最小号说明）：比次要文字更淡，形成三级层次。
+        static let inkFaint = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor.darkGray
+                : UIColor(hex: 0x7f8b97)
+        })
+        /// 进度轨道/分割线：跟着暖色底走，避免冷灰在白卡与暖底之间跳色。
+        static let track = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.270, green: 0.227, blue: 0.192, alpha: 1)
+                : UIColor(hex: 0xf1e3d5)
+        })
+        /// 领先绿色
+        static let leadGreen = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.40, green: 0.80, blue: 0.50, alpha: 1)
+                : UIColor(red: 0.20, green: 0.60, blue: 0.35, alpha: 1)
+        })
     }
 
+    // MARK: - 圆角
+
     enum Radius {
-        static let card: CGFloat = 20
-        static let option: CGFloat = 16
+        /// 大卡片圆角
+        static let card: CGFloat = 16
+        /// 小卡片/按钮圆角
+        static let small: CGFloat = 12
+        /// 选项/胶囊圆角
+        static let option: CGFloat = 14
+        /// 全圆角（胶囊）
+        static let pill: CGFloat = 20
     }
+
+    // MARK: - 字号
+
+    /// 语义化字号：全部使用系统文本样式，自动跟随「动态字体」缩放。
+    /// View 层不再直接写 `.system(size:)`，保证统一与可访问性。
+    enum Text {
+        /// 页面主标题（对应设计稿 20~22pt）
+        static let pageTitle = Font.title3.weight(.bold)
+        /// 卡片标题 / 强调标题（对应设计稿 16~17pt）
+        static let sectionTitle = Font.headline
+        /// 大号数字（对应设计稿 28~30pt）
+        static let metricLarge = Font.title.weight(.bold)
+        /// 主角数字（今日完成度等，全页最大字号）
+        static let metricHero = Font.largeTitle.weight(.bold)
+        /// 中号数字（对应设计稿 18~22pt）
+        static let metricMedium = Font.title3.weight(.bold)
+        /// 正文（对应设计稿 15pt）
+        static let body = Font.subheadline
+        /// 次要说明（对应设计稿 13~14pt）
+        static let footnote = Font.footnote
+        /// 最小号标注（对应设计稿 11~12pt）
+        static let caption = Font.caption
+    }
+
 }
+
+// MARK: - Color 扩展
 
 extension Color {
     init(hex: UInt, alpha: Double = 1) {
@@ -35,6 +135,55 @@ extension Color {
             green: Double((hex >> 8) & 0xff) / 255,
             blue: Double(hex & 0xff) / 255,
             opacity: alpha
+        )
+    }
+
+    /// 页面背景
+    static let themeBackground = Theme.Colors.background
+    /// 卡片背景
+    static let themeCard = Theme.Colors.panel
+    /// 暖色调卡片背景
+    static let themeCardWarm = Theme.Colors.cardWarm
+    /// 主要文字
+    static let themePrimaryText = Theme.Colors.ink
+    /// 次要文字
+    static let themeSecondaryText = Theme.Colors.inkSoft
+    /// 三级文字
+    static let themeTertiaryText = Theme.Colors.inkFaint
+    /// 品牌主色（橙色）
+    static let themeAccent = Theme.Colors.accent
+    /// 强调文字色（加深橙，用于文字与实心按钮）
+    static let themeAccentText = Theme.Colors.accentText
+    /// 伙伴标记浅橙
+    static let themeCompanionMarker = Theme.Colors.companionMarker
+    /// 进度条轨道
+    static let themeTrack = Theme.Colors.track
+    /// 领先绿色
+    static let themeLeadGreen = Theme.Colors.leadGreen
+}
+
+// MARK: - 语义字号
+
+/// 统一用系统文本样式表达字号，自动跟随「动态字体」缩放。
+extension Font {
+    static let themePageTitle = Theme.Text.pageTitle
+    static let themeSectionTitle = Theme.Text.sectionTitle
+    static let themeMetricLarge = Theme.Text.metricLarge
+    static let themeMetricHero = Theme.Text.metricHero
+    static let themeMetricMedium = Theme.Text.metricMedium
+    static let themeBody = Theme.Text.body
+    static let themeFootnote = Theme.Text.footnote
+    static let themeCaption = Theme.Text.caption
+}
+
+
+extension UIColor {
+    convenience init(hex: UInt, alpha: CGFloat = 1) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xff) / 255,
+            green: CGFloat((hex >> 8) & 0xff) / 255,
+            blue: CGFloat(hex & 0xff) / 255,
+            alpha: alpha
         )
     }
 }

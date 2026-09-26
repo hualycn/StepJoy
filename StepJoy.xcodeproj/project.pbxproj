@@ -263,15 +263,15 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = StepJoy/StepJoy.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260925.1;
+				CURRENT_PROJECT_VERSION = 20260925.4;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = StepJoy/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "趣步";
+				INFOPLIST_KEY_CFBundleDisplayName = "步里";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "StepJoy 需要读取你的步数与步行距离，用于把运动数据映射到旅行线路上。数据仅保存在本地，不会上传。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "步里需要读取你的步数与步行距离，用于把运动数据映射到旅行线路上。数据仅保存在本地，不会上传。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "用于写入你的运动记录（当前版本仅读取，不写入）。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -283,7 +283,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.4;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -307,15 +307,15 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = StepJoy/StepJoy.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260925.1;
+				CURRENT_PROJECT_VERSION = 20260925.4;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = StepJoy/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "趣步";
+				INFOPLIST_KEY_CFBundleDisplayName = "步里";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "StepJoy 需要读取你的步数与步行距离，用于把运动数据映射到旅行线路上。数据仅保存在本地，不会上传。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "步里需要读取你的步数与步行距离，用于把运动数据映射到旅行线路上。数据仅保存在本地，不会上传。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "用于写入你的运动记录（当前版本仅读取，不写入）。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -327,7 +327,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.4;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -473,7 +473,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoyTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -499,7 +499,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoyTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -2,7 +2,8 @@
 //  HealthKitManager.swift
 //  StepJoy
 //
-//  职责：封装 HealthKit 授权、步数/距离读取与变化监听（HealthDataProvider 的真实实现）。
+//  职责：封装 HealthKit 授权、步数/距离读取（今日统计用统计查询、增量同步用锚点查询）与变化监听
+//       （HealthDataProvider 的真实实现）。
 //  依赖：HealthKit、HealthSnapshot、HealthError。
 //  被谁使用：AppContainer 组装，供 MainViewModel 使用。
 //
@@ -12,6 +13,8 @@
 //  - 当前未开启后台投递（enableBackgroundDelivery）。如需在 App 完全挂起时也被唤醒，
 //    需在 Info.plist 的 UIBackgroundModes 中加入 "healthkit"，并显式调用
 //    enableBackgroundDelivery(for:frequency:)，此处暂不启用。
+//  - 增量同步使用 HKAnchoredObjectQuery + 持久化锚点（AppState.stepAnchor/distanceAnchor）：
+//    锚点只返回「自上次同步以来新增」的样本，保证频繁同步也不会重复计步。
 //
 
 import Foundation
@@ -60,24 +63,26 @@ final class HealthKitManager: HealthDataProvider {
         return HealthSnapshot(steps: Int(steps), distance: distance)
     }
 
-    func fetchIncrement(from: Date, to: Date) async throws -> HealthSnapshot {
-        // 增量与全量都用 HKStatisticsQuery 的“区间重叠匹配”：
-        // 步数样本按分钟落库（分钟结束后才写入），游标推进时刻可能早于样本写入时刻，
-        // 重叠匹配能保证“查询发起时尚未写入、但样本区间跨过游标边界”的样本在下次查询中被计入，
-        // 不会像按 startDate 分段那样把整分钟样本永久跳过。
-        let steps = try await querySumTotal(
+    func fetchIncrement(from: Date, anchor: HealthSyncAnchor) async throws -> HealthIncrement {
+        // 用锚点查询而非时间窗统计：锚点只返回「自上次同步以来新增」的样本，
+        // 因此即使同步非常频繁（健康数据每次变化都会触发），同一笔数据也只计一次。
+        // 时间下界 `from` 只在首次同步（无锚点）时生效，用于限定历史起点。
+        let steps = try await queryNewSamples(
             quantityType: HKQuantityType(.stepCount),
             from: from,
-            to: to,
+            anchorData: anchor.steps,
             unit: .count()
         )
-        let distance = try await querySumTotal(
+        let distance = try await queryNewSamples(
             quantityType: HKQuantityType(.distanceWalkingRunning),
             from: from,
-            to: to,
+            anchorData: anchor.distance,
             unit: .meter()
         )
-        return HealthSnapshot(steps: Int(steps), distance: distance)
+        return HealthIncrement(
+            snapshot: HealthSnapshot(steps: Int(steps.sum), distance: distance.sum),
+            anchor: HealthSyncAnchor(steps: steps.anchor, distance: distance.anchor)
+        )
     }
 
     // MARK: - 授权状态
@@ -181,6 +186,77 @@ final class HealthKitManager: HealthDataProvider {
             }
             store.execute(query)
         }
+    }
+
+    // MARK: - 增量读取（锚点查询）
+
+    /// 按锚点拉取新增样本并求和。
+    /// - Returns: 新增样本合计值与供下次同步使用的锚点（归档后的 HKQueryAnchor）。
+    private func queryNewSamples(
+        quantityType: HKQuantityType,
+        from: Date,
+        anchorData: Data?,
+        unit: HKUnit
+    ) async throws -> (sum: Double, anchor: Data?) {
+        do {
+            return try await anchoredSamples(
+                quantityType: quantityType,
+                from: from,
+                anchorData: anchorData,
+                unit: unit
+            )
+        } catch {
+            // 锚点失效（例如系统恢复、健康库重建）时清空锚点重试一次，
+            // 避免同步因为一个坏锚点永久失败；重试走时间窗，代价是本次可能重复计入少量样本。
+            guard anchorData != nil else { throw error }
+            return try await anchoredSamples(
+                quantityType: quantityType,
+                from: from,
+                anchorData: nil,
+                unit: unit
+            )
+        }
+    }
+
+    private func anchoredSamples(
+        quantityType: HKQuantityType,
+        from: Date,
+        anchorData: Data?,
+        unit: HKUnit
+    ) async throws -> (sum: Double, anchor: Data?) {
+        let anchor = Self.decodeAnchor(anchorData)
+        // 有锚点时不再叠加时间谓词：晚写入但起点早于游标的样本也能被计入，且不会重复计数。
+        let predicate: NSPredicate? = anchor == nil
+            ? HKQuery.predicateForSamples(withStart: from, end: nil, options: [])
+            : nil
+
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(sum: Double, anchor: Data?), Error>) in
+            let query = HKAnchoredObjectQuery(
+                type: quantityType,
+                predicate: predicate,
+                anchor: anchor,
+                limit: HKObjectQueryNoLimit
+            ) { _, samples, _, newAnchor, error in
+                if let error {
+                    continuation.resume(throwing: Self.mapHealthError(error))
+                    return
+                }
+                let sum = (samples as? [HKQuantitySample])?
+                    .reduce(0.0) { $0 + $1.quantity.doubleValue(for: unit) } ?? 0
+                continuation.resume(returning: (sum, Self.encodeAnchor(newAnchor)))
+            }
+            store.execute(query)
+        }
+    }
+
+    private static func decodeAnchor(_ data: Data?) -> HKQueryAnchor? {
+        guard let data else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+    }
+
+    private static func encodeAnchor(_ anchor: HKQueryAnchor?) -> Data? {
+        guard let anchor else { return nil }
+        return try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
     }
 
     /// 把 HealthKit 底层错误映射为 HealthError，便于 ViewModel 识别「未授权/数据不可用」场景。

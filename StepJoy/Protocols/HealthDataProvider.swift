@@ -12,7 +12,11 @@ import Foundation
 protocol HealthDataProvider {
     func requestAuthorization() async throws
     func fetchTotal(from: Date, to: Date) async throws -> HealthSnapshot
-    func fetchIncrement(from: Date, to: Date) async throws -> HealthSnapshot
+    /// 拉取自上次同步以来新增的步数与距离。
+    /// - Parameters:
+    ///   - from: 增量下界；仅在 `anchor` 为空（首次同步）时用于限定历史起点。
+    ///   - anchor: 上次同步返回的锚点。有锚点时按样本去重，保证每笔数据只计一次。
+    func fetchIncrement(from: Date, anchor: HealthSyncAnchor) async throws -> HealthIncrement
 
     /// 查询用户是否尚未对健康数据读取权限做出决定。
     /// 返回 true：仍可调用 requestAuthorization() 触发系统授权弹窗；
