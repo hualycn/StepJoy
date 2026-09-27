@@ -1,0 +1,42 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  build:
+    # 工程使用 Xcode 26 的工程格式（objectVersion 110）与 iOS 17.6 部署目标。
+    # 若托管 runner 的 Xcode 版本偏低导致编译失败，请换用带新版 Xcode 的镜像或自托管 runner。
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择可用的最新 Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+
+      - name: 编译 App 与测试目标（只编译，不运行测试）
+        run: |
+          xcodebuild build-for-testing \
+            -project StepJoy.xcodeproj \
+            -scheme StepJoy \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      # 单元测试曾因"ModelContainer 提前释放"整片崩溃，现已修复（见 StepJoyTests/TestModelContainer.swift）。
+      # 本地跑通 `xcodebuild test` 一遍后，把下面这段的注释去掉即可纳入 CI：
+      #
+      # - name: 运行单元测试
+      #   run: |
+      #     xcodebuild test \
+      #       -project StepJoy.xcodeproj \
+      #       -scheme StepJoy \
+      #       -destination 'platform=iOS Simulator,name=iPhone 17' \
+      #       -derivedDataPath build \
+      #       CODE_SIGNING_ALLOWED=NO \
+      #       -only-testing:StepJoyTests

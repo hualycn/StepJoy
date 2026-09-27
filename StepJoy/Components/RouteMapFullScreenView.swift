@@ -4,8 +4,9 @@
 //
 //  职责：全屏地图页（sheet 呈现）。整条线路分段折线（已走实线 / 当前段虚线 / 未走虚线）
 //       + 节点标记（emoji 圆徽五态，按缩放级别控制密度）+ 虚拟位置（脉冲 + 方向）
-//       + 点击选中/取消 + 底部横向节点条联动 + 视角跟随开关 + 顶部信息条。
-//  依赖：Theme、Formatters、NodeDisplayItem、RouteNodeMarker、VirtualPositionMarker。
+//       + 伙伴标记 + 点击选中/取消 + 底部横向节点条联动 + 视角跟随开关 + 顶部信息条。
+//       与线路页的地图卡保持同一组"演员"（你 + 伙伴），否则点进全屏后伙伴会凭空消失。
+//  依赖：Theme、Formatters、NodeDisplayItem、RouteNodeMarker、VirtualPositionMarker、CompanionMarker。
 //  被谁使用：MainScreen（全屏入口）。
 //
 
@@ -20,11 +21,23 @@ struct RouteMapFullScreenView: View {
     let nodeDistances: [Double]
     let nodes: [NodeDisplayItem]
     let virtualPosition: (latitude: Double, longitude: Double)?
+    /// 伙伴（nil 表示未启用伙伴功能）
+    let companion: Companion?
+    /// 伙伴在路线上的坐标（nil 表示伙伴尚未在这条线路上起步）
+    let companionPosition: (latitude: Double, longitude: Double)?
+    /// 伙伴已行进距离（米），用于判断领先/落后
+    let companionDistance: Double
+    let companionMood: CompanionMood
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cameraPosition: MapCameraPosition = .automatic
-    @State private var isFollowing = true
+    /// 打开时先给"整条线路全景"，跟随默认关闭：
+    /// 否则打开后第一次进度同步（走路时几秒一次）就会把相机拉到你身上，
+    /// 用户看到的首屏就不是整条线路了。想看跟随视角点右下角按钮即可。
+    @State private var isFollowing = false
+    /// 是否已完成首次取景。线路坐标若晚到，用它补一次全景，避免停在不可用的默认相机上。
+    @State private var hasFramedRoute = false
     /// 选中节点的行索引。环线首尾为同一节点实体（id 相同），必须按位置区分起点/终点标注。
     @State private var selectedNodeIndex: Int?
 
@@ -112,6 +125,18 @@ struct RouteMapFullScreenView: View {
         }
     }
 
+    /// 伙伴标记与节点标记重合（误差 120m 内），或与用户标记"并驾齐驱"（差距小于阈值）时，
+    /// 把它轻轻挪开并排展示，避免两个标记叠在一起看不清（功能方案 4.3）。
+    private var companionMarkerOffset: CGSize {
+        guard companionPosition != nil else { return .zero }
+        let overlapsNode = RouteDisplayBuilder.overlapsNodeMarker(
+            distance: companionDistance,
+            nodeDistances: nodeDistances
+        )
+        let tiedWithUser = abs(companionDistance - doneDistance) < CompanionGap.closeRaceThreshold
+        return overlapsNode || tiedWithUser ? CGSize(width: 26, height: 22) : .zero
+    }
+
     /// 虚拟位置行进方向（度，正北 0 顺时针）：取所在段方向。
     private var headingDegrees: Double? {
         guard virtualPosition != nil, let all = validCoordinates,
@@ -137,6 +162,18 @@ struct RouteMapFullScreenView: View {
             let unit = MKMapRect(x: point.x, y: point.y, width: 0, height: 0)
             rect = rect.isNull ? unit : rect.union(unit)
         }
+        // 所有节点坐标几乎重合（单点线路或数据异常）时矩形尺寸为 0，
+        // 直接交给 Map 会得到一个不可用的区域，这里撑成最小可视范围。
+        let minimumSpan: Double = 5_000
+        if rect.width < minimumSpan || rect.height < minimumSpan {
+            let center = MKMapPoint(x: rect.midX, y: rect.midY)
+            rect = MKMapRect(
+                x: center.x - minimumSpan / 2,
+                y: center.y - minimumSpan / 2,
+                width: minimumSpan,
+                height: minimumSpan
+            )
+        }
         return rect.insetBy(dx: -rect.width * 0.15, dy: -rect.height * 0.15)
     }
 
@@ -146,8 +183,12 @@ struct RouteMapFullScreenView: View {
         }
         let lats = coords.map(\.latitude)
         let lons = coords.map(\.longitude)
-        let latDelta = max((lats.max()! - lats.min()!) / 5, 0.02)
-        let lonDelta = max((lons.max()! - lons.min()!) / 5, 0.02)
+        guard let maxLat = lats.max(), let minLat = lats.min(),
+              let maxLon = lons.max(), let minLon = lons.min() else {
+            return MKCoordinateSpan(latitudeDelta: 0.1, longitudeDelta: 0.1)
+        }
+        let latDelta = max((maxLat - minLat) / 5, 0.02)
+        let lonDelta = max((maxLon - minLon) / 5, 0.02)
         return MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
     }
 
@@ -159,6 +200,14 @@ struct RouteMapFullScreenView: View {
         }
     }
 
+    /// 整条线路全景：大地图的初始视角。只在首次取景（或坐标晚到后补一次）时生效，
+    /// 之后用户手动挪过地图就不再抢相机。
+    private func frameWholeRoute() {
+        guard !hasFramedRoute, validCoordinates != nil else { return }
+        hasFramedRoute = true
+        cameraPosition = .rect(fitRect)
+    }
+
     // MARK: - 视图
 
     var body: some View {
@@ -168,32 +217,44 @@ struct RouteMapFullScreenView: View {
                     if let pending = pendingPolyline {
                         MapPolyline(coordinates: pending)
                             .stroke(
-                                Theme.Colors.inkSoft.opacity(0.45),
+                                Color.themeSecondaryText.opacity(0.45),
                                 style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round, dash: [7, 6])
                             )
                     }
                     if let current = currentPolyline {
                         MapPolyline(coordinates: current)
                             .stroke(
-                                Theme.Colors.accent,
+                                Color.themeAccent,
                                 style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round, dash: [6, 5])
                             )
                     }
                     if let done = donePolyline {
                         MapPolyline(coordinates: done)
                             .stroke(
-                                Theme.Colors.accent.opacity(0.18),
+                                Color.themeAccent.opacity(0.18),
                                 style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
                             )
                         MapPolyline(coordinates: done)
                             .stroke(
-                                Theme.Colors.accent,
+                                Color.themeAccent,
                                 style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
                             )
                     }
                     if let vp = virtualPosition {
                         Annotation("", coordinate: CLLocationCoordinate2D(latitude: vp.latitude, longitude: vp.longitude)) {
                             VirtualPositionMarker(heading: headingDegrees, isAnimated: !reduceMotion)
+                        }
+                    }
+                    // 伙伴标记（画在节点标记之前，保证节点标签仍在最上层）
+                    if let companion, let cp = companionPosition {
+                        Annotation("", coordinate: CLLocationCoordinate2D(latitude: cp.latitude, longitude: cp.longitude)) {
+                            CompanionMarker(
+                                companion: companion,
+                                mood: companionMood,
+                                isAhead: companionDistance > doneDistance,
+                                size: 36
+                            )
+                            .offset(x: companionMarkerOffset.width, y: companionMarkerOffset.height)
                         }
                     }
                     // 身份用序列位置而非节点 id：环线首尾同节点（id 相同）时以 id 作 ForEach 身份会渲染异常。
@@ -220,7 +281,11 @@ struct RouteMapFullScreenView: View {
                 }
             }
             .onAppear {
-                cameraPosition = .rect(fitRect)
+                frameWholeRoute()
+            }
+            // 线路坐标晚到（刚切线路就点开）时补一次全景，别把默认相机留在屏幕上。
+            .onChange(of: validCoordinates?.count) { _, _ in
+                frameWholeRoute()
             }
             .onChange(of: doneDistance) { _, _ in
                 if isFollowing { followPosition() }
@@ -251,22 +316,22 @@ struct RouteMapFullScreenView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(routeName)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.Colors.ink)
+                    .foregroundStyle(Color.themePrimaryText)
                 Text("全程 \(Formatters.kilometersRounded(totalDistance)) km")
                     .font(.caption2)
-                    .foregroundStyle(Theme.Colors.inkSoft)
+                    .foregroundStyle(Color.themeSecondaryText)
             }
             Spacer()
             Text("\(Formatters.percent(overallPercent))%")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Theme.Colors.accent)
+                .foregroundStyle(Color.themeAccent)
             Button("完成") { dismiss() }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.Colors.ink)
+                .foregroundStyle(Color.themePrimaryText)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Theme.Colors.track)
+                .background(Color.themeTrack)
                 .clipShape(Capsule())
         }
         .padding(.horizontal, 16)
@@ -283,9 +348,9 @@ struct RouteMapFullScreenView: View {
         } label: {
             Image(systemName: isFollowing ? "location.fill" : "location")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.Colors.accent)
+                .foregroundStyle(Color.themeAccent)
                 .frame(width: 40, height: 40)
-                .background(Theme.Colors.panel)
+                .background(Color.themeCard)
                 .clipShape(Circle())
                 .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
         }
@@ -350,14 +415,14 @@ struct RouteMapFullScreenView: View {
                 .font(.system(size: 14))
             Text(node.name)
                 .font(.caption.weight(isSelected ? .bold : .regular))
-                .foregroundStyle(Theme.Colors.ink)
+                .foregroundStyle(Color.themePrimaryText)
                 .lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(isSelected ? Theme.Colors.accent.opacity(0.14) : Theme.Colors.track.opacity(0.7))
+        .background(isSelected ? Color.themeAccent.opacity(0.14) : Color.themeTrack.opacity(0.7))
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(isSelected ? Theme.Colors.accent : .clear, lineWidth: 1))
+        .overlay(Capsule().stroke(isSelected ? Color.themeAccent : .clear, lineWidth: 1))
         .onTapGesture { selectNode(node, index: index) }
         .accessibilityLabel(node.name)
     }
@@ -371,20 +436,20 @@ struct RouteMapFullScreenView: View {
                     .font(.subheadline)
                 Text(node.name)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.Colors.ink)
+                    .foregroundStyle(Color.themePrimaryText)
                 Spacer()
                 Text("\(Formatters.kilometersRounded(node.distanceFromStart)) km")
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(Theme.Colors.inkSoft)
+                    .foregroundStyle(Color.themeSecondaryText)
                 Button {
                     selectedNodeIndex = nil
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .foregroundStyle(Color.themeSecondaryText)
                         .frame(width: 26, height: 26)
-                        .background(Theme.Colors.track)
+                        .background(Color.themeTrack)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -395,17 +460,17 @@ struct RouteMapFullScreenView: View {
                 Label(segmentText(at: index), systemImage: "arrow.right")
             }
             .font(.caption)
-            .foregroundStyle(Theme.Colors.ink.opacity(0.6))
+            .foregroundStyle(Color.themePrimaryText.opacity(0.6))
             if !node.nodeDescription.isEmpty {
                 Text(node.nodeDescription)
                     .font(.footnote)
-                    .foregroundStyle(Theme.Colors.ink.opacity(0.6))
+                    .foregroundStyle(Color.themePrimaryText.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.panel)
+        .background(Color.themeCard)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 4)
         .padding(.horizontal, 16)

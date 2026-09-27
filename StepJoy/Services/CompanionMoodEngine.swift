@@ -2,7 +2,7 @@
 //  CompanionMoodEngine.swift
 //  StepJoy
 //
-//  职责：伙伴心情引擎（根据用户与伙伴的相对位置计算心情：领先开心/落后沮丧/差距小平静）。
+//  职责：伙伴心情引擎（根据用户与伙伴的相对位置计算心情：用户领先较多 = 开心，其余 = 平静）。
 //  依赖：CompanionMood。
 //  被谁使用：ViewModel、UI 层。
 //
@@ -39,7 +39,7 @@ struct CompanionMoodEngine {
     /// 心情描述文案。
     /// - Parameter gap: 用户领先距离（米，正数=用户领先）；不传时只按心情给通用文案。
     func moodDescription(_ mood: CompanionMood, companionName: String, gap: Double? = nil) -> String {
-        if let gap, mood != .happy {
+        if let gap, mood == .neutral {
             if gap < -moodThreshold {
                 return "\(companionName) 跑在前面帮你探路，快追上去！"
             }
@@ -50,8 +50,6 @@ struct CompanionMoodEngine {
             return "\(companionName) 被你拉开了不少，正兴奋地加速追你！"
         case .neutral:
             return "\(companionName) 状态平稳，和你并驾齐驱。"
-        case .sad:
-            return "\(companionName) 正在慢慢走，等你一起出发。"
         }
     }
 }

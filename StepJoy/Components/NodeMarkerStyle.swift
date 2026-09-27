@@ -42,12 +42,12 @@ struct RouteNodeMarker: View {
     }
 
     private var ringColor: Color {
-        if isStart { return Theme.Colors.accent }
-        if isEnd { return Theme.Colors.ink }
+        if isStart { return Color.themeAccent }
+        if isEnd { return Color.themePrimaryText }
         switch node.status {
-        case .completed, .current: return Theme.Colors.accent
-        case .upcoming: return Theme.Colors.inkSoft.opacity(0.55)
-        case .finish: return Theme.Colors.ink
+        case .completed, .current: return Color.themeAccent
+        case .upcoming: return Color.themeSecondaryText.opacity(0.55)
+        case .finish: return Color.themePrimaryText
         }
     }
 
@@ -142,23 +142,23 @@ struct VirtualPositionMarker: View {
     var body: some View {
         ZStack {
             if isAnimated {
-                PulseRing(color: Theme.Colors.accent, core: core, delay: 0)
-                PulseRing(color: Theme.Colors.accent, core: core, delay: 0.55)
+                PulseRing(color: Color.themeAccent, core: core, delay: 0)
+                PulseRing(color: Color.themeAccent, core: core, delay: 0.55)
             } else {
                 Circle()
-                    .fill(Theme.Colors.accent.opacity(0.16))
+                    .fill(Color.themeAccent.opacity(0.16))
                     .frame(width: core * 2.8, height: core * 2.8)
             }
 
             Circle()
-                .fill(Theme.Colors.accent)
+                .fill(Color.themeAccent)
                 .frame(width: core, height: core)
                 .overlay(Circle().stroke(.white, lineWidth: compact ? 1.8 : 2.2))
 
             if let heading {
                 Image(systemName: "triangle.fill")
                     .font(.system(size: compact ? 5.5 : 7, weight: .bold))
-                    .foregroundStyle(Theme.Colors.accent)
+                    .foregroundStyle(Color.themeAccent)
                     .offset(x: core * 0.78)
                     .rotationEffect(.degrees(heading - 90))
                     .shadow(color: .white.opacity(0.85), radius: 1)

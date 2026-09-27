@@ -39,18 +39,26 @@ struct DiaryGenerator {
         let content = diaryContent(for: trigger, companion: companion, route: route)
         let type: DiaryType = {
             switch trigger {
-            case .reachNode, .finishRoute, .milestone:
+            case .reachNode, .milestone:
                 return .milestone
+            case .finishRoute:
+                // 完成线路单独成类：否则会被同一天更早的"到达节点"日记按类型去重挡掉。
+                return .routeFinish
             case .userOvertakes, .companionOvertakes:
                 return .auto
             }
         }()
 
-        // 防重复：同一天同类型只生成一条
+        // 防重复：同一天、同一条线路、同一类型只生成一条。
+        // 必须带上线路：否则在 A 线路生成的日记会挡住当天 B 线路的同类日记
+        //（用户切线路后到达节点，却看不到任何记录）。
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
+        let routeID = route.id
         let existing = companion.diaries.filter {
-            calendar.isDate($0.date, inSameDayAs: today) && $0.type == type
+            calendar.isDate($0.date, inSameDayAs: today)
+                && $0.type == type
+                && $0.route.id == routeID
         }
         guard existing.isEmpty else { return nil }
 

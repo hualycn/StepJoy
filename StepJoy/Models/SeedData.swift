@@ -19,7 +19,8 @@ struct SeedNodeDefinition {
     let emoji: String
     let description: String
     let distanceFromStart: Double
-    /// 节点经纬度（GCJ-02，与苹果地图/高德底图坐标系一致）。带默认值 nil：允许无坐标的旧调用，新建数据一律补齐。
+    /// 节点经纬度（WGS-84，MapKit/苹果地图坐标系；中国大陆由 MapKit 自动偏移对齐底图，不可填高德 GCJ-02）。
+    /// 带默认值 nil：允许无坐标的旧调用，新建数据一律补齐。
     let latitude: Double?
     let longitude: Double?
 }
@@ -34,7 +35,7 @@ struct SeedRouteDefinition {
     /// 章节归属（长线路章节才有值）：父线路名 + 章序，线路库据此把章节聚合到父线路下按顺序展示。
     let chapterInfo: RouteChapterInfo?
 
-    /// 显式初始化器：chapterInfo 带默认值，因此 15 条基础线路的定义不需要改动。
+    /// 显式初始化器：chapterInfo 带默认值，因此基础线路的定义不需要改动。
     init(
         name: String,
         summary: String,
@@ -57,13 +58,38 @@ struct SeedRouteDefinition {
 enum SeedData {
     /// 内置内容版本：每次修改内置线路内容（新增线路 / 切分章节 / 修正里程或坐标）都要 +1。
     /// SeedDataImporter 会据此对老用户做增量同步；不升版本的话修正只对新安装生效。
-    static let version = 4
+    static let version = 9
 
-    /// 线路库 = 15 条基础线路 + 17 条长线路章节。
+    /// 线路库 = 21 条基础线路 + 17 条长线路章节。
     /// 章节由基础线路按节点区间派生（见 chapterRoutes），坐标与父线路完全共用。
     static let routes: [SeedRouteDefinition] = baseRoutes + chapterRoutes
 
-    // 15 条基础线路：轻松 5 条（1 个月内）/ 适中 7 条（1–3 个月）/ 挑战 3 条（3 个月以上）。
+    /// 内置内容的稳定指纹：用于兜住"改了内容却忘记把 version +1"。
+    ///
+    /// 为什么需要它：`version` 靠人工维护，漏写一次，老用户就永远拿不到这次内容修正，
+    /// 而且没有任何报错（修正只对新安装生效）。指纹由内容本身算出，
+    /// 用 FNV-1a（跨进程稳定；不能用 Swift 的 `hashValue`，它每个进程都会变）。
+    static var contentFingerprint: String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        func mix(_ text: String) {
+            for byte in text.utf8 {
+                hash ^= UInt64(byte)
+                hash = hash &* 1_099_511_628_211
+            }
+        }
+
+        for route in routes {
+            mix("R|\(route.name)|\(route.emoji)|\(route.totalDistance)|\(route.difficulty.rawValue)")
+            mix("|\(route.chapterInfo?.parentName ?? "")|\(route.chapterInfo?.index ?? 0)|\(route.chapterInfo?.count ?? 0)")
+            for node in route.nodes {
+                mix("N|\(node.name)|\(node.emoji)|\(node.description)|\(node.distanceFromStart)")
+                mix("|\(node.latitude ?? .nan)|\(node.longitude ?? .nan)")
+            }
+        }
+        return String(hash, radix: 16)
+    }
+
+    // 21 条基础线路：轻松 11 条（1 个月内）/ 适中 7 条（1–3 个月）/ 挑战 3 条（3 个月以上）。
     // 里程为官方/公开报道的全程长度；节点距离为沿公路/运河/徒步线的近似里程。
     private static let baseRoutes: [SeedRouteDefinition] = [
         // MARK: 轻松（约 1 周–3 周）
@@ -169,6 +195,118 @@ enum SeedData {
                 SeedNodeDefinition(name: "仙女楼", emoji: "🧚", description: "险峰上的玲珑敌楼", distanceFromStart: 14000, latitude: 40.671539, longitude: 117.332625),
                 SeedNodeDefinition(name: "望京楼", emoji: "🔭", description: "长城制高点，晴日可望京城", distanceFromStart: 15000, latitude: 40.668548, longitude: 117.338642),
                 SeedNodeDefinition(name: "古北水镇", emoji: "🏘️", description: "终点，长城脚下的水镇", distanceFromStart: 20000, latitude: 40.654264, longitude: 117.277314),
+            ]
+        ),
+
+        SeedRouteDefinition(
+            name: "厦门环岛路",
+            summary: "沿厦门环岛路从白城沙滩走到五通码头，曾厝垵、椰风寨、会展中心、五缘湾一路串起海岛海岸线，用脚步丈量鹭岛。",
+            emoji: "🌊",
+            totalDistance: 33000,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "白城沙滩", emoji: "🌊", description: "起点，厦大南侧，环岛路西端", distanceFromStart: 0, latitude: 24.4323, longitude: 118.1009),
+                SeedNodeDefinition(name: "曾厝垵", emoji: "🏘️", description: "文创渔村，环岛路经典歇脚点", distanceFromStart: 4000, latitude: 24.4253, longitude: 118.1254),
+                SeedNodeDefinition(name: "白石炮台遗址", emoji: "🏯", description: "溪头下海岸，清代炮台遗址", distanceFromStart: 7000, latitude: 24.4224, longitude: 118.1369),
+                SeedNodeDefinition(name: "椰风寨", emoji: "🌴", description: "环岛路中段滨海景区", distanceFromStart: 10000, latitude: 24.4426, longitude: 118.1619),
+                SeedNodeDefinition(name: "黄厝海滨", emoji: "🏖️", description: "环岛路最佳海岸线之一", distanceFromStart: 13000, latitude: 24.4434, longitude: 118.1637),
+                SeedNodeDefinition(name: "会展中心", emoji: "🏟️", description: "国际会展中心，环岛路东段地标", distanceFromStart: 16300, latitude: 24.4676, longitude: 118.1831),
+                SeedNodeDefinition(name: "观音山沙滩", emoji: "🏝️", description: "商务区旁的宽阔沙滩", distanceFromStart: 19000, latitude: 24.4908, longitude: 118.1994),
+                SeedNodeDefinition(name: "五缘湾湿地公园", emoji: "🦆", description: "环岛路跨五缘湾，湿地与帆船港在侧", distanceFromStart: 28000, latitude: 24.5161, longitude: 118.1781),
+                SeedNodeDefinition(name: "五通灯塔公园", emoji: "🗼", description: "环岛路东端灯塔地标", distanceFromStart: 31000, latitude: 24.5238, longitude: 118.1930),
+                SeedNodeDefinition(name: "五通码头", emoji: "🏁", description: "终点，五通客运码头", distanceFromStart: 33000, latitude: 24.5304, longitude: 118.1931)
+            ]
+        ),
+        SeedRouteDefinition(
+            name: "深圳湾公园",
+            summary: "沿深圳湾滨海休闲带从红树林走到海上世界，观桥、看海、看日出，一条世界级的城市滨海步道。",
+            emoji: "🌉",
+            totalDistance: 17000,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "红树林海滨生态公园", emoji: "🌳", description: "起点，候鸟保护区", distanceFromStart: 0, latitude: 22.5221, longitude: 113.9981),
+                SeedNodeDefinition(name: "白鹭坡", emoji: "🦢", description: "观鸟坡地，深圳湾北段", distanceFromStart: 2500, latitude: 22.5192, longitude: 113.9722),
+                SeedNodeDefinition(name: "日出剧场", emoji: "🌅", description: "环形剧场，日出打卡地", distanceFromStart: 6000, latitude: 22.4991, longitude: 113.9523),
+                SeedNodeDefinition(name: "婚庆公园", emoji: "💒", description: "滨海婚庆主题园区", distanceFromStart: 8500, latitude: 22.4915, longitude: 113.9524),
+                SeedNodeDefinition(name: "观桥公园", emoji: "🌉", description: "深圳湾大桥最佳观景点", distanceFromStart: 10000, latitude: 22.4883, longitude: 113.9520),
+                SeedNodeDefinition(name: "运动公园", emoji: "⚽", description: "运动主题滨水区", distanceFromStart: 12000, latitude: 22.4862, longitude: 113.9470),
+                SeedNodeDefinition(name: "蛇口渔港", emoji: "⛵", description: "渔港码头，海鲜与船影", distanceFromStart: 15000, latitude: 22.4823, longitude: 113.9298),
+                SeedNodeDefinition(name: "海上世界", emoji: "🚢", description: "终点，明华轮地标", distanceFromStart: 17000, latitude: 22.4830, longitude: 113.9170)
+            ]
+        ),
+        SeedRouteDefinition(
+            name: "苏州环古城河步道",
+            summary: "沿护城河环苏州古城一周，相门、阊门、盘门等十座城门串起两千五百年的水城记忆。",
+            emoji: "🏯",
+            totalDistance: 15500,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "相门", emoji: "🏯", description: "起点，古城东门，城墙遗址公园", distanceFromStart: 0, latitude: 31.3130, longitude: 120.6403),
+                SeedNodeDefinition(name: "娄门", emoji: "🏮", description: "东北城门，沿河枕水人家", distanceFromStart: 2000, latitude: 31.3250, longitude: 120.6396),
+                SeedNodeDefinition(name: "齐门", emoji: "🏮", description: "北部门户，古桥码头", distanceFromStart: 4000, latitude: 31.3299, longitude: 120.6320),
+                SeedNodeDefinition(name: "平门", emoji: "🚪", description: "北城墙新辟城门，近苏州站", distanceFromStart: 5750, latitude: 31.3264, longitude: 120.6110),
+                SeedNodeDefinition(name: "阊门", emoji: "🏯", description: "西隅重门，《红楼梦》开篇地", distanceFromStart: 7500, latitude: 31.3151, longitude: 120.6056),
+                SeedNodeDefinition(name: "胥门", emoji: "🏯", description: "春秋伍子胥筑城处，万年桥", distanceFromStart: 9500, latitude: 31.2974, longitude: 120.6125),
+                SeedNodeDefinition(name: "盘门", emoji: "🗼", description: "水陆城门，瑞光塔与吴门桥", distanceFromStart: 10600, latitude: 31.2880, longitude: 120.6151),
+                SeedNodeDefinition(name: "南门", emoji: "🌉", description: "人民桥，南门商圈与古运河风光带", distanceFromStart: 11600, latitude: 31.2864, longitude: 120.6254),
+                SeedNodeDefinition(name: "蛇门", emoji: "🐍", description: "东南角门，桂花公园畔", distanceFromStart: 13220, latitude: 31.2908, longitude: 120.6449),
+                SeedNodeDefinition(name: "葑门", emoji: "🌾", description: "东南城门，沿河老街", distanceFromStart: 13930, latitude: 31.2979, longitude: 120.6474),
+                SeedNodeDefinition(name: "相门", emoji: "🏁", description: "环线一周，回到起点", distanceFromStart: 15500, latitude: 31.3130, longitude: 120.6403)
+            ]
+        ),
+        SeedRouteDefinition(
+            name: "西湖环湖",
+            summary: "环西湖一周，断桥、苏堤、雷峰塔、柳浪闻莺，走遍三面云山一面城。",
+            emoji: "🪷",
+            totalDistance: 15000,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "断桥残雪", emoji: "🌉", description: "起点，白堤东端，西湖十景之首", distanceFromStart: 0, latitude: 30.2592, longitude: 120.1521),
+                SeedNodeDefinition(name: "平湖秋月", emoji: "🌙", description: "白堤西端，观月胜地", distanceFromStart: 1200, latitude: 30.2519, longitude: 120.1463),
+                SeedNodeDefinition(name: "孤山·西泠桥", emoji: "🏯", description: "孤山北麓，西泠印社", distanceFromStart: 2500, latitude: 30.2517, longitude: 120.1387),
+                SeedNodeDefinition(name: "曲院风荷", emoji: "🪷", description: "北山街西段，夏日荷风", distanceFromStart: 4200, latitude: 30.2499, longitude: 120.1334),
+                SeedNodeDefinition(name: "杨公堤·郭庄", emoji: "🌳", description: "杨公堤北口，园林与杉林", distanceFromStart: 6200, latitude: 30.2441, longitude: 120.1318),
+                SeedNodeDefinition(name: "花港观鱼", emoji: "🐟", description: "苏堤南端，观鱼胜景", distanceFromStart: 8200, latitude: 30.2300, longitude: 120.1390),
+                SeedNodeDefinition(name: "苏堤南口·太子湾", emoji: "🌷", description: "苏堤与南山路交汇，花海", distanceFromStart: 10200, latitude: 30.2288, longitude: 120.1457),
+                SeedNodeDefinition(name: "雷峰塔", emoji: "🗼", description: "南岸地标，白蛇传说", distanceFromStart: 11500, latitude: 30.2316, longitude: 120.1497),
+                SeedNodeDefinition(name: "柳浪闻莺", emoji: "🐦", description: "南山路东段，柳浪与莺啼", distanceFromStart: 13400, latitude: 30.2396, longitude: 120.1558),
+                SeedNodeDefinition(name: "湖滨·断桥", emoji: "🏁", description: "环湖一周，回到起点", distanceFromStart: 15000, latitude: 30.2522, longitude: 120.1643)
+            ]
+        ),
+        SeedRouteDefinition(
+            name: "西安城墙环线",
+            summary: "沿西安明城墙走完一整圈，永宁门、安定门、安远门、长乐门四门相对，触摸六百年古城砖。",
+            emoji: "🏰",
+            totalDistance: 13700,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "南门·永宁门", emoji: "🏯", description: "起点，城墙正南门，规格最高", distanceFromStart: 0, latitude: 34.2520, longitude: 108.9470),
+                SeedNodeDefinition(name: "西南城角", emoji: "🏰", description: "城角角楼，护城河拐点", distanceFromStart: 2000, latitude: 34.2516, longitude: 108.9252),
+                SeedNodeDefinition(name: "西门·安定门", emoji: "🏯", description: "城墙正西门", distanceFromStart: 3700, latitude: 34.2594, longitude: 108.9251),
+                SeedNodeDefinition(name: "西北城角", emoji: "🏰", description: "城角角楼，西北望长安", distanceFromStart: 5500, latitude: 34.2755, longitude: 108.9252),
+                SeedNodeDefinition(name: "北门·安远门", emoji: "🏯", description: "城墙正北门", distanceFromStart: 7300, latitude: 34.2759, longitude: 108.9470),
+                SeedNodeDefinition(name: "东北城角", emoji: "🏰", description: "城角角楼，近大明宫遗址", distanceFromStart: 9200, latitude: 34.2763, longitude: 108.9713),
+                SeedNodeDefinition(name: "东门·长乐门", emoji: "🏯", description: "城墙正东门", distanceFromStart: 10900, latitude: 34.2593, longitude: 108.9712),
+                SeedNodeDefinition(name: "东南城角", emoji: "🏰", description: "城角角楼", distanceFromStart: 11600, latitude: 34.2524, longitude: 108.9713),
+                SeedNodeDefinition(name: "南门·永宁门", emoji: "🏁", description: "环线一周，回到起点", distanceFromStart: 13700, latitude: 34.2520, longitude: 108.9470)
+            ]
+        ),
+        SeedRouteDefinition(
+            name: "北京中轴线",
+            summary: "从钟鼓楼一路向南到永定门，穿过景山、故宫、天安门与正阳门，行走在世界遗产中轴线上。",
+            emoji: "🥁",
+            totalDistance: 9900,
+            difficulty: .easy,
+            nodes: [
+                SeedNodeDefinition(name: "钟鼓楼", emoji: "🥁", description: "起点，中轴线北端点", distanceFromStart: 0, latitude: 39.9416, longitude: 116.3959),
+                SeedNodeDefinition(name: "地安门", emoji: "🏮", description: "皇城北门旧址，地安门外大街", distanceFromStart: 1900, latitude: 39.9334, longitude: 116.3963),
+                SeedNodeDefinition(name: "景山·万春亭", emoji: "⛰️", description: "中轴制高点，俯瞰故宫", distanceFromStart: 2700, latitude: 39.9249, longitude: 116.3967),
+                SeedNodeDefinition(name: "故宫·神武门", emoji: "🏯", description: "紫禁城北门", distanceFromStart: 3500, latitude: 39.9223, longitude: 116.3968),
+                SeedNodeDefinition(name: "故宫·午门", emoji: "🏯", description: "紫禁城正门，经故宫内中轴线", distanceFromStart: 5000, latitude: 39.9135, longitude: 116.3978),
+                SeedNodeDefinition(name: "天安门广场", emoji: "🇨🇳", description: "广场与国旗，中轴核心", distanceFromStart: 5900, latitude: 39.9041, longitude: 116.3977),
+                SeedNodeDefinition(name: "正阳门·前门", emoji: "🏯", description: "内城正门，前门大街北端", distanceFromStart: 6900, latitude: 39.9006, longitude: 116.3979),
+                SeedNodeDefinition(name: "天桥", emoji: "🌉", description: "老北京杂耍地，天桥文化", distanceFromStart: 8600, latitude: 39.8835, longitude: 116.3990),
+                SeedNodeDefinition(name: "永定门", emoji: "🏁", description: "终点，中轴线南端点", distanceFromStart: 9900, latitude: 39.8725, longitude: 116.3994)
             ]
         ),
 

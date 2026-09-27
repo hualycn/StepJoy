@@ -4,6 +4,7 @@
 //
 //  职责：主屏地图卡。展示线路分段折线（未走灰虚线 / 已走主题色实线）+ 虚拟位置（脉冲 + 方向）
 //       + 关键节点标记（起点 / 上一站 / 下一站 / 终点）+ 伙伴标记，支持视角跟随开关与全屏入口。
+//       初始视角把我与伙伴的位置框进主视野（全屏大地图才用整条线路全景）。
 //       标题区只负责"这条线走到哪了"（线路名 + 节点点亮进度 + 线型图例），
 //       里程与百分比由线路页顶部数据卡统一承载，避免同一数字重复出现。
 //       视觉与主屏白卡一致（panel + 圆角 + 极淡投影）。
@@ -41,8 +42,10 @@ struct MapRouteCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var isFollowing = true
-    /// 线路切换帧标志：切换瞬间 doneDistance 也会变化，需跳过该帧的视角跟随，避免覆盖全景视角。
-    @State private var isRouteSwitching = false
+    /// 上一次自动取景覆盖的范围（含边距）与对应线路；
+    /// 相机只在这里记录的范围"不够用"时重取，避免每走几步就微调缩放（地图看起来在呼吸）。
+    @State private var framedRect: MKMapRect?
+    @State private var framedRouteID: UUID?
 
     // MARK: - 坐标派生
 
@@ -111,6 +114,18 @@ struct MapRouteCard: View {
     private func isStart(index: Int) -> Bool { index == 0 }
     private func isEnd(index: Int) -> Bool { index == nodes.count - 1 }
 
+    /// 伙伴标记与节点标记重合（误差 120m 内），或与用户标记"并驾齐驱"（差距小于阈值）时，
+    /// 把它轻轻挪开并排展示，避免两个标记叠在一起看不清（功能方案 4.3）。
+    private var companionMarkerOffset: CGSize {
+        guard companionPosition != nil else { return .zero }
+        let overlapsNode = RouteDisplayBuilder.overlapsNodeMarker(
+            distance: companionDistance,
+            nodeDistances: nodeDistances
+        )
+        let tiedWithUser = abs(companionDistance - doneDistance) < CompanionGap.closeRaceThreshold
+        return overlapsNode || tiedWithUser ? CGSize(width: 26, height: 22) : .zero
+    }
+
     /// 虚拟位置行进方向（度，正北 0 顺时针）。
     private var headingDegrees: Double? {
         guard virtualPosition != nil, let all = validCoordinates else { return nil }
@@ -124,35 +139,111 @@ struct MapRouteCard: View {
         return atan2(b.longitude - a.longitude, b.latitude - a.latitude) * 180 / .pi
     }
 
-    /// 整条线路的包围矩形（带边距），用于初始视角 fit。
-    private var fitRect: MKMapRect {
-        guard let coords = validCoordinates else { return MKMapRect.null }
+    /// 可见范围下限：约 0.02°（≈2km，与跟随视角的跨度下限同量级）。
+    /// 坐标几乎重合（单点线路 / 两人并驾齐驱）时用它撑开，
+    /// 既避免零尺寸矩形让地图不可用，也避免卡片被放大到只剩一块空白地形。
+    private static let minimumVisibleSpan = MKMapSize.world.width * (0.02 / 360)
+
+    /// 把过小的矩形撑到最小可见范围：只补不足的那一边，另一边的跨度保持不变。
+    private static func expandedToMinimumSpan(_ rect: MKMapRect) -> MKMapRect {
+        let width = max(rect.width, minimumVisibleSpan)
+        let height = max(rect.height, minimumVisibleSpan)
+        guard width != rect.width || height != rect.height else { return rect }
+        return MKMapRect(
+            x: rect.midX - width / 2,
+            y: rect.midY - height / 2,
+            width: width,
+            height: height
+        )
+    }
+
+    /// 一组坐标的外接矩形。
+    private static func boundingRect(_ coordinates: [CLLocationCoordinate2D]) -> MKMapRect {
         var rect = MKMapRect.null
-        for coord in coords {
+        for coord in coordinates {
             let point = MKMapPoint(coord)
             let unit = MKMapRect(x: point.x, y: point.y, width: 0, height: 0)
             rect = rect.isNull ? unit : rect.union(unit)
         }
+        return rect
+    }
+
+    /// 我与伙伴位置的外接矩形（不含边距）。nil 表示当前一个位置都拿不到。
+    private var markerBox: MKMapRect? {
+        var coordinates: [CLLocationCoordinate2D] = []
+        if let vp = virtualPosition {
+            coordinates.append(CLLocationCoordinate2D(latitude: vp.latitude, longitude: vp.longitude))
+        }
+        if let cp = companionPosition {
+            coordinates.append(CLLocationCoordinate2D(latitude: cp.latitude, longitude: cp.longitude))
+        }
+        guard !coordinates.isEmpty else { return nil }
+        return Self.expandedToMinimumSpan(Self.boundingRect(coordinates))
+    }
+
+    /// 自动取景：把外接矩形扩出边距后作为相机范围。
+    /// 边距给足 60%，两个标记才会落在画面约 1/4 与 3/4 处，而不是贴着边缘——
+    /// 地图标注自身还有名字胶囊、光环等外廓，贴边就会被裁掉。
+    private static func focused(_ box: MKMapRect) -> MKMapRect {
+        box.insetBy(dx: -box.width * 0.6, dy: -box.height * 0.6)
+    }
+
+    /// 整条线路的包围矩形（带边距），作为取不到"我 / 伙伴"位置时的兜底视角。
+    private var fitRect: MKMapRect {
+        guard let coords = validCoordinates else { return MKMapRect.null }
+        let rect = Self.expandedToMinimumSpan(Self.boundingRect(coords))
         return rect.insetBy(dx: -rect.width * 0.2, dy: -rect.height * 0.2)
     }
 
-    /// 跟随视角的跨度：线路总跨度的 1/5，下限 0.02°（约 2km），保证看到邻近节点。
-    private var followSpan: MKCoordinateSpan {
-        guard let coords = validCoordinates else {
-            return MKCoordinateSpan(latitudeDelta: 0.1, longitudeDelta: 0.1)
-        }
-        let lats = coords.map(\.latitude)
-        let lons = coords.map(\.longitude)
-        let latDelta = max((lats.max()! - lats.min()!) / 5, 0.02)
-        let lonDelta = max((lons.max()! - lons.min()!) / 5, 0.02)
-        return MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+    /// 取景输入：线路 + 两个标记的位置。任一变化都要重新判断相机是否还合适。
+    private struct FocusInput: Equatable {
+        let routeID: UUID
+        let userLatitude: Double?
+        let userLongitude: Double?
+        let companionLatitude: Double?
+        let companionLongitude: Double?
     }
 
-    private func followPosition() {
-        guard let vp = virtualPosition else { return }
-        let center = CLLocationCoordinate2D(latitude: vp.latitude, longitude: vp.longitude)
-        withAnimation(.easeInOut(duration: 0.5)) {
-            cameraPosition = .region(MKCoordinateRegion(center: center, span: followSpan))
+    private var focusInput: FocusInput {
+        FocusInput(
+            routeID: routeID,
+            userLatitude: virtualPosition?.latitude,
+            userLongitude: virtualPosition?.longitude,
+            companionLatitude: companionPosition?.latitude,
+            companionLongitude: companionPosition?.longitude
+        )
+    }
+
+    /// 自动取景：初始视角、切线路、位置迟到、两人走散都走这一条路径。
+    /// 相机不再只在 onAppear 打一枪——位置是异步到达的，只设一次就会出现
+    /// "按旧位置取景、标记随后跑到画面外/贴边"的错位。
+    /// 跟随关闭时只响应切线路，其余情况不再动相机（用户手动拖过就尊重手动视角）。
+    private func frameMarkersIfNeeded(animated: Bool) {
+        let routeChanged = framedRouteID != routeID
+        if routeChanged {
+            framedRouteID = routeID
+            framedRect = nil
+            isFollowing = true
+        } else if !isFollowing {
+            return
+        }
+        guard let box = markerBox else {
+            // 还没有任何位置：先看整条线路，位置到位后会自动聚焦到两个标记。
+            cameraPosition = .rect(fitRect)
+            return
+        }
+        if !routeChanged, let framed = framedRect {
+            // 两个标记都还在上次取景范围的中部 64% 内就不动相机，
+            // 免得每走几步就微调一次缩放（地图看起来在"呼吸"）。
+            let comfort = framed.insetBy(dx: framed.width * 0.18, dy: framed.height * 0.18)
+            if comfort.contains(box) { return }
+        }
+        let rect = Self.focused(box)
+        framedRect = rect
+        if animated {
+            withAnimation(.easeInOut(duration: 0.5)) { cameraPosition = .rect(rect) }
+        } else {
+            cameraPosition = .rect(rect)
         }
     }
 
@@ -170,7 +261,7 @@ struct MapRouteCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.panel)
+        .background(Color.themeCard)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 2)
     }
@@ -180,15 +271,15 @@ struct MapRouteCard: View {
             HStack(spacing: 8) {
                 Text(routeName)
                     .font(.themeSectionTitle)
-                    .foregroundStyle(Theme.Colors.ink)
+                    .foregroundStyle(Color.themePrimaryText)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Button(action: onOpenFullScreen) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .foregroundStyle(Color.themeSecondaryText)
                         .frame(width: 30, height: 30)
-                        .background(Theme.Colors.track)
+                        .background(Color.themeTrack)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -198,14 +289,14 @@ struct MapRouteCard: View {
             HStack(spacing: 10) {
                 if !nodeProgressText.isEmpty {
                     Text(nodeProgressText)
-                        .foregroundStyle(Theme.Colors.accentText)
+                        .foregroundStyle(Color.themeAccentText)
                 }
-                legend(color: Theme.Colors.accent, label: "已走", isDashed: false)
-                legend(color: Theme.Colors.inkSoft.opacity(0.5), label: "未走", isDashed: true)
+                legend(color: Color.themeAccent, label: "已走", isDashed: false)
+                legend(color: Color.themeSecondaryText.opacity(0.5), label: "未走", isDashed: true)
                 Spacer(minLength: 0)
             }
             .font(.themeCaption)
-            .foregroundStyle(Theme.Colors.inkSoft)
+            .foregroundStyle(Color.themeSecondaryText)
         }
     }
 
@@ -225,19 +316,19 @@ struct MapRouteCard: View {
                 if let pending = pendingCoordinates {
                     MapPolyline(coordinates: pending)
                         .stroke(
-                            Theme.Colors.inkSoft.opacity(0.45),
+                            Color.themeSecondaryText.opacity(0.45),
                             style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round, dash: [7, 6])
                         )
                 }
                 if let done = doneCoordinates {
                     MapPolyline(coordinates: done)
                         .stroke(
-                            Theme.Colors.accent.opacity(0.16),
+                            Color.themeAccent.opacity(0.16),
                             style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round)
                         )
                     MapPolyline(coordinates: done)
                         .stroke(
-                            Theme.Colors.accent,
+                            Color.themeAccent,
                             style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
                         )
                 }
@@ -255,6 +346,7 @@ struct MapRouteCard: View {
                             isAhead: companionDistance > doneDistance,
                             size: 36
                         )
+                        .offset(x: companionMarkerOffset.width, y: companionMarkerOffset.height)
                     }
                 }
                 ForEach(keyNodeItems) { item in
@@ -280,32 +372,24 @@ struct MapRouteCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("线路地图，\(nodeProgressText)。实线为已走路段，虚线为未走路段")
             .onAppear {
-                cameraPosition = .rect(fitRect)
+                frameMarkersIfNeeded(animated: false)
             }
-            .onChange(of: routeID) { _, _ in
-                // 切换线路：相机仍停留在旧线路区域，重置为整条新线路的 fit 视角并恢复跟随；
-                // 该帧内 doneDistance 的变化不应再触发跟随，以免覆盖全景视角。
-                isRouteSwitching = true
-                isFollowing = true
-                cameraPosition = .rect(fitRect)
-                DispatchQueue.main.async {
-                    isRouteSwitching = false
-                }
-            }
-            .onChange(of: doneDistance) { _, _ in
-                guard !isRouteSwitching else { return }
-                if isFollowing { followPosition() }
+            .onChange(of: focusInput) { _, _ in
+                frameMarkersIfNeeded(animated: true)
             }
 
             Button {
                 isFollowing.toggle()
-                if isFollowing { followPosition() }
+                if isFollowing {
+                    framedRect = nil
+                    frameMarkersIfNeeded(animated: true)
+                }
             } label: {
                 Image(systemName: isFollowing ? "location.fill" : "location")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.accent)
+                    .foregroundStyle(Color.themeAccent)
                     .frame(width: 34, height: 34)
-                    .background(Theme.Colors.panel)
+                    .background(Color.themeCard)
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.08), radius: 6, x: 0, y: 2)
             }
@@ -319,14 +403,14 @@ struct MapRouteCard: View {
         VStack(spacing: 6) {
             Image(systemName: "map")
                 .font(.system(size: 22))
-                .foregroundStyle(Theme.Colors.inkSoft.opacity(0.6))
+                .foregroundStyle(Color.themeSecondaryText.opacity(0.6))
             Text("此线路暂无坐标，地图暂不可用")
                 .font(.caption)
-                .foregroundStyle(Theme.Colors.inkSoft)
+                .foregroundStyle(Color.themeSecondaryText)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 200)
-        .background(Theme.Colors.track.opacity(0.5))
+        .background(Color.themeTrack.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
     }
 }
@@ -367,5 +451,5 @@ private struct DashedLegendLine: Shape {
         onOpenFullScreen: {}
     )
     .padding(18)
-    .background(Theme.Colors.background)
+    .background(Color.themeBackground)
 }

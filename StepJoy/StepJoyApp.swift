@@ -38,6 +38,8 @@ struct StepJoyApp: App {
             sharedModelContainer = try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
             appLogger.error("持久化容器创建失败，降级为内存容器: \(error.localizedDescription, privacy: .public)")
+            // 让界面能告诉用户"这次的数据不会保存"，而不是默默变空。
+            AppDiagnostics.markStorageFallback(reason: error.localizedDescription)
             let memoryConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             do {
                 sharedModelContainer = try ModelContainer(for: schema, configurations: [memoryConfiguration])
@@ -56,6 +58,9 @@ struct StepJoyApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // 外观设置（浅色/深色/跟随系统）。sheet / fullScreenCover 里的内容还要各自
+                // 再贴一次 .appAppearance()，否则已经打开的表单不会跟随变化（原因见 AppAppearance.swift）。
+                .appAppearance()
         }
         .modelContainer(sharedModelContainer)
     }

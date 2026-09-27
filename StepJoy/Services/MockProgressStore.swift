@@ -26,6 +26,10 @@ final class MockProgressStore: ProgressStoring {
         self.state = state
     }
 
+    func hasState() throws -> Bool {
+        state != nil
+    }
+
     func loadProgress(for route: Route) throws -> RouteProgress? {
         progresses[route.id]
     }

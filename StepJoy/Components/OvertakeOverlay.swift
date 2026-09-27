@@ -23,6 +23,12 @@ struct OvertakeOverlay: View {
         type == .userOvertakes ? "你超越了 \(companion.name)！" : "\(companion.name) 超过了你！"
     }
 
+    /// 主题内颜色：你超越 = 领先绿，伙伴超越 = 强调橙。
+    /// 都是深浅色模式下可读的文字色，不再用系统绿/亮橙配白字（深色模式对比度不足）。
+    private var tint: Color {
+        type == .userOvertakes ? Color.themeLeadGreen : Color.themeAccentText
+    }
+
     var body: some View {
         ZStack {
             // 半透明背景
@@ -39,17 +45,22 @@ struct OvertakeOverlay: View {
 
                 Text(type.title)
                     .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(tint)
 
                 Text(message)
                     .font(.system(size: 17))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.themeSecondaryText)
             }
             .padding(32)
             .background(
                 RoundedRectangle(cornerRadius: 24)
-                    .fill(type == .userOvertakes ? Color.green.opacity(0.9) : Color.themeAccent.opacity(0.9))
+                    .fill(Color.themeCard)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24)
+                            .stroke(tint, lineWidth: 2)
+                    )
             )
+            .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
             .scaleEffect(scale)
             .opacity(opacity)
         }
@@ -72,7 +83,7 @@ struct OvertakeOverlay: View {
         }
         .task {
             // 停留时间比原先略长，保证用户能读完；点击可立即关闭。
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: Theme.Timing.banner)
             guard !Task.isCancelled else { return }
             dismissWithAnimation()
         }

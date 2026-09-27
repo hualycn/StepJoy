@@ -34,6 +34,11 @@ enum Formatters {
         Int(value.rounded())
     }
 
+    /// 千分位格式化器。
+    ///
+    /// `NumberFormatter` 不是线程安全的。工程开启了 `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`，
+    /// 因此这个静态成员由主线程隔离，只能在主线程访问——当前所有调用点都在主线程，编译期也无告警。
+    /// 若将来需要在后台线程格式化步数，请改为每次调用新建实例（或另建线程安全的实现）。
     private static let stepFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal

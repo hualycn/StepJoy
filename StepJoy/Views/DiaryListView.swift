@@ -70,14 +70,19 @@ struct DiaryListView: View {
     }
 
     private func diaryCard(_ diary: CompanionDiary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // 用「淡色底 + 同色文字」而不是「实色底 + 白字」：
+        // 亮橙/浅绿在深色模式下配白字对比度不足，主题里已有 accentText 之类的可读色。
+        // 里程碑与完成线路都是"高光时刻"，用强调色；日常记录（超越）用次要色。
+        let isHighlight = diary.type == .milestone || diary.type == .routeFinish
+        let tint = isHighlight ? Color.themeAccentText : Color.themeSecondaryText
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(diary.type.title)
                     .font(.themeCaption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(tint)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(diary.type == .milestone ? Color.themeAccent : Color.blue)
+                    .background(tint.opacity(0.14))
                     .clipShape(Capsule())
                 Spacer()
                 Text(diary.date, style: .date)

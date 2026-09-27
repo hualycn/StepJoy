@@ -14,11 +14,16 @@ import SwiftData
 enum DiaryType: String, Codable {
     case auto
     case milestone
+    /// 走完整条线路。
+    /// 独立成一种类型（而不是复用 milestone）：里程碑类型按"每天一条"去重，
+    /// 若与"到达节点"共用，则同一天先到达节点、随后走完整条线路时，完成日记会被节点日记挡掉。
+    case routeFinish
 
     var title: String {
         switch self {
         case .auto: return "日常记录"
         case .milestone: return "里程碑"
+        case .routeFinish: return "完成线路"
         }
     }
 }

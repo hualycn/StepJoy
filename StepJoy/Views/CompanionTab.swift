@@ -60,35 +60,23 @@ struct CompanionTab: View {
         )
     }
 
-    /// 领先距离（正数=用户领先，负数=伙伴领先）
-    private var gapDistance: Double {
-        userDistance - companionDistance
+    /// 与伙伴的相对位置（阈值与文案都由 CompanionGap 统一提供，和首页/差距卡同源）。
+    private var gapState: CompanionGap.State {
+        CompanionGap.state(userDistance: userDistance, companionDistance: companionDistance)
     }
 
-    /// 领先距离的绝对值（用于文案展示）
-    private var gap: Double {
-        abs(gapDistance)
-    }
-
-    /// 领先状态文案。
-    /// 距离一律取绝对值：伙伴领先时原先直接格式化了带符号的差值，显示成"伙伴领先 -800.0km"，
-    /// 那个负号是数值符号而不是分隔符，容易被读成"负 800 公里"，这里改为只输出距离本身。
+    /// 领先状态文案：距离一律取绝对值，避免出现"伙伴领先 -800 km"这种被误读的负号。
     private var gapText: String {
-        // 与首页对比卡一致：差距小于 50 m 视为并驾齐驱，避免出现"领先 3 m"这类噪声。
-        if gap < 50 {
-            return "并驾齐驱"
-        }
-        let distance = Formatters.distance(gap)
-        if gapDistance > 0 {
-            return "你领先 \(distance)"
-        }
-        return "伙伴领先 \(distance)"
+        CompanionGap.fullText(gapState, companionName: companionNameText)
     }
 
     /// 领先状态颜色
     private var gapColor: Color {
-        if gap < 50 { return Color.themeAccentText }
-        return gapDistance > 0 ? Color.themeLeadGreen : Color.themeAccentText
+        switch gapState.side {
+        case .tied: return Color.themeAccentText
+        case .user: return Color.themeLeadGreen
+        case .companion: return Color.themeAccentText
+        }
     }
 
     /// 伙伴心情
@@ -156,10 +144,12 @@ struct CompanionTab: View {
                         },
                         onCancel: { showPositionSheet = false }
                     )
+                    .appAppearance()
                 }
             }
             .sheet(isPresented: $showDiary) {
                 DiaryListView(companion: companion, route: route)
+                    .appAppearance()
             }
         }
     }
@@ -241,7 +231,7 @@ struct CompanionTab: View {
                 Image(systemName: "heart.fill")
                     .font(.system(size: 14))
                     .foregroundStyle(Color.themeAccentText)
-                Text(moodEngine.moodDescription(mood, companionName: companion.name, gap: gapDistance))
+                Text(moodEngine.moodDescription(mood, companionName: companion.name, gap: gapState.signedGap))
                     .font(.themeFootnote)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -280,9 +270,7 @@ struct CompanionTab: View {
                 let usableWidth = max(geo.size.width - markerInset * 2, 1)
                 ZStack(alignment: .leading) {
                     // 轨道
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.themeTrack)
-                        .frame(height: 12)
+                    ProgressTrack(progress: 0, height: 12)
 
                     // 伙伴标记（小圈 + 爪印，与用户标记在颜色和形状上都可区分）
                     Circle()
@@ -299,7 +287,8 @@ struct CompanionTab: View {
 
                     // 用户标记（大圈 + 人形）
                     Circle()
-                        .fill(Color.themeAccentText)
+                        // 实心圆里压着白色人形图标，必须用够深的底色（accentText 在深色模式是浅橙）。
+                        .fill(Color.themeAccentFill)
                         .frame(width: 38, height: 38)
                         .overlay(Circle().stroke(Color.themeCard, lineWidth: 4))
                         .overlay(
@@ -474,7 +463,7 @@ struct CompanionTab: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.gray.opacity(0.45))
+                    .foregroundStyle(Color.themeTertiaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -548,7 +537,7 @@ struct CompanionTab: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 10)
-                    .background(Color.themeAccentText)
+                    .background(Color.themeAccentFill)
                     .clipShape(Capsule())
             }
         }

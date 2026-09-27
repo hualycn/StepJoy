@@ -1,17 +1,23 @@
 //
-//  NodeCelebrationBanner.swift
+//  MilestoneBanner.swift
 //  StepJoy
 //
-//  职责：用户跨过线路节点时的庆祝提示（顶部横幅，自动消失，也可点击关闭）。
+//  职责：用户达成里程碑时的顶部庆祝横幅（抵达新节点 / 走完整条线路），
+//       自动消失，也可点击关闭。
 //  依赖：Theme。
-//  被谁使用：RootTabView（消费 MainViewModel.celebratedNode）。
+//  被谁使用：RootTabView（消费 MainViewModel 的庆祝队列与完成状态）。
 //
 
 import SwiftUI
 
-struct NodeCelebrationBanner: View {
-    let nodeName: String
-    let nodeEmoji: String
+struct MilestoneBanner: View {
+    /// 主标题："抵达新节点" / "你走完了整条线路"
+    let title: String
+    /// 主体：节点名 / 线路名
+    let subject: String
+    let emoji: String
+    /// 更重要的里程碑（走完整条线路）用更明确的触感反馈。
+    var isMajor = false
     let onDismiss: () -> Void
 
     @State private var appeared = false
@@ -19,13 +25,13 @@ struct NodeCelebrationBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(nodeEmoji.isEmpty ? "🎉" : nodeEmoji)
+            Text(emoji.isEmpty ? "🎉" : emoji)
                 .font(.system(size: 26))
             VStack(alignment: .leading, spacing: 2) {
-                Text("抵达新节点")
+                Text(title)
                     .font(.system(size: 13))
                     .foregroundStyle(Color.themeSecondaryText)
-                Text(nodeName)
+                Text(subject)
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Color.themePrimaryText)
             }
@@ -41,8 +47,12 @@ struct NodeCelebrationBanner: View {
         .opacity(appeared ? 1 : 0)
         .onTapGesture(perform: onDismiss)
         .onAppear {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            AccessibilityNotification.Announcement("抵达新节点 \(nodeName)").post()
+            if isMajor {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+            AccessibilityNotification.Announcement("\(title) \(subject)").post()
             if reduceMotion {
                 appeared = true
             } else {
@@ -53,19 +63,27 @@ struct NodeCelebrationBanner: View {
         }
         .task {
             // 自动消失；视图提前移除时 .task 会被取消，不会重复回调。
-            // 停留 3.5 秒，点击可立即关闭，减少"没看到就消失"的挫败。
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: Theme.Timing.banner)
             guard !Task.isCancelled else { return }
             onDismiss()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("抵达新节点 \(nodeName)")
+        .accessibilityLabel("\(title) \(subject)")
         .accessibilityAddTraits(.isButton)
     }
 }
 
 #Preview {
-    NodeCelebrationBanner(nodeName: "樱花亭", nodeEmoji: "🌸", onDismiss: {})
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.themeBackground)
+    VStack(spacing: 12) {
+        MilestoneBanner(title: "抵达新节点", subject: "樱花亭", emoji: "🌸", onDismiss: {})
+        MilestoneBanner(
+            title: "你走完了整条线路",
+            subject: "徽杭古道",
+            emoji: "🏁",
+            isMajor: true,
+            onDismiss: {}
+        )
+    }
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background(Color.themeBackground)
 }

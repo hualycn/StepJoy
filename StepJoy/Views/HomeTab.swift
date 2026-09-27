@@ -4,11 +4,13 @@
 //
 //  职责：首页 Tab（「旅程优先」版式）：旅程卡 → 今日步数 → 近 7 天。
 //       首屏主角是"我走到哪了"：旅程卡用内外双环当唯一的大图形（外环你、内环伙伴，环心是你的完成度），
-//       右侧三个带彩色图标的数据块
-//       给出已点亮节点 / 距终点 / 伙伴差距；下方仍是"当前路段"路径（JourneyRail）与伙伴台词，
-//       这样进度为 0 的第一天也有内容可看。
+//       右侧三个带彩色图标的数据块给出已点亮节点 / 距终点 / 伙伴差距；
+//       卡片下半部分是当前路段的位置条（起点 → 下一站、你与伙伴的标记、差额）与伙伴台词。
+//       位置条原先独立成"当前路段"卡，现已并入旅程卡：两者回答的是同一个问题
+//       （我走到哪了 / 这一段还剩多远），合并后首页少一张卡、进度为 0 的第一天也仍有内容可看。
 //       顶部标题只讲状态，不重复线路名——线路信息集中在主卡里，顶部不再出现第二处线路文字。
 //       今日步数压成一张紧凑卡：主数字是步数而不是百分比，目标未达成时只说还差多少步。
+//       近 7 天卡同一份周数据提供「步数 / 距离」两个页签：切换即换口径，且每天都直接给出具体数字值。
 //       所有数据由 RootTabView 传入，无模拟数据。
 //  依赖：ProgressRing、JourneyRail、CompanionDialogueBubble、CompanionMoodEngine、Formatters。
 //  被谁使用：RootTabView。
@@ -47,12 +49,13 @@ struct HomeTab: View {
     let onRequestAuthorization: () -> Void
     let onOpenSettings: () -> Void
 
+    /// 近 7 天卡当前选中的指标页签（步数 / 距离）。
     private let dialogueEngine = CompanionDialogueEngine()
     private let moodEngine = CompanionMoodEngine()
 
-    /// 今日活动能量（从 HealthKit 读取）。
+    /// 今日活动能量（按步数估算：本 App 只读步数与步行距离，不读取能量/锻炼数据）。
     private var displayCalories: Int { Int(todayCalories) }
-    /// 今日锻炼分钟（从 HealthKit 读取）。
+    /// 今日锻炼分钟（按步数估算，口径同 displayCalories）。
     private var displayActiveMinutes: Int { todayActiveMinutes }
 
     /// 问候语随当日时间变化。
@@ -66,7 +69,13 @@ struct HomeTab: View {
     }
 
     /// 首屏标题：只讲状态，不再重复线路名（线路名只在下方主卡里出现一次）。
+    /// 走完线路时的"换一条继续"由 completionCard 承接（那里有数据 + 明确入口），标题只说状态。
     private var greetingHeadline: String {
+        // 数据未回来时不猜状态：否则已走 1 万步的用户会先看到"今天也走一走吧"再跳走。
+        if isLoading { return "正在读取今天的步数…" }
+        if routeProgress >= 1 {
+            return "这条线路走完了"
+        }
         if goalReached {
             return "今日目标已达成，走得很漂亮"
         }
@@ -94,15 +103,22 @@ struct HomeTab: View {
             ScrollView {
                 VStack(spacing: 14) {
                     header
+                    if AppDiagnostics.isStorageDegraded { storageDegradedCard }
                     if authorizationDenied { authorizationCard }
-                    if let errorMessage { errorCard(errorMessage) }
+                    // 授权类问题已由降级卡说明，不再同时叠一张"数据读取失败"，避免两张卡各说各话。
+                    if let errorMessage, !authorizationDenied { errorCard(errorMessage) }
                     if let route = route {
                         journeyCard(route)
+                        if routeProgress >= 1 { completionCard(route) }
                     } else {
                         emptyRouteCard
                     }
                     todayStepsCard
-                    weeklyTrendCard
+                    WeeklyTrendCard(
+                        weeklyData: weeklyData,
+                        dailyStepGoal: dailyStepGoal,
+                        isLoading: isLoading
+                    )
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 28)
@@ -135,29 +151,59 @@ struct HomeTab: View {
 
     /// 健康数据不可用时的降级卡片：给出明确的授权入口，避免首页静默显示 0。
     private var authorizationCard: some View {
+        infoCard(
+            icon: "heart.text.square",
+            title: "还没读到健康数据",
+            message: "步数与距离来自「健康」App，授权后即可看到今日进度。",
+            actionTitle: "去授权",
+            action: onRequestAuthorization
+        )
+    }
+
+    /// 本地存储降级提示：容器创建失败时会退到内存存储（本次数据不会保存），必须让用户知道。
+    private var storageDegradedCard: some View {
+        infoCard(
+            icon: "externaldrive.badge.exclamationmark",
+            title: "本地数据暂时无法读取",
+            message: "App 已进入临时模式：本次的进度与设置不会被保存。建议重启 App；若仍如此，请通过「反馈与联系」告诉我们。",
+            actionTitle: nil,
+            action: {}
+        )
+    }
+
+    /// 首页提示卡的统一版式（授权降级 / 存储降级）。
+    private func infoCard(
+        icon: String,
+        title: String,
+        message: String,
+        actionTitle: String?,
+        action: @escaping () -> Void
+    ) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "heart.text.square")
+            Image(systemName: icon)
                 .font(.system(size: 20))
                 .foregroundStyle(Color.themeAccentText)
             VStack(alignment: .leading, spacing: 4) {
-                Text("还没读到健康数据")
+                Text(title)
                     .font(.themeBody.weight(.semibold))
-                Text("步数与距离来自「健康」App，授权后即可看到今日进度。")
+                Text(message)
                     .font(.themeFootnote)
                     .foregroundStyle(Color.themeSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button(action: onRequestAuthorization) {
-                Text("去授权")
-                    .font(.themeFootnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.themeAccentText)
-                    .clipShape(Capsule())
+            if let actionTitle {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.themeFootnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.themeAccentFill)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(14)
         .background(Color.themeCard)
@@ -187,7 +233,7 @@ struct HomeTab: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Color.themeAccentText)
+                    .background(Color.themeAccentFill)
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -234,17 +280,10 @@ struct HomeTab: View {
                 }
             }
 
+            // 当前路段的位置条（起点/下一站 + 你与伙伴的标记）：原先独立成卡，
+            // 现在直接跟在进度环下面——"我走到哪了"与"这一段还剩多远"本来就在回答同一个问题。
             if let segment {
                 Divider().background(Color.themeTrack)
-                HStack(spacing: 6) {
-                    Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.themeAccentText)
-                    Text("当前路段")
-                        .font(.themeCaption.weight(.semibold))
-                        .foregroundStyle(Color.themeSecondaryText)
-                    Spacer(minLength: 0)
-                }
                 JourneyRail(
                     segment: segment,
                     userDistance: userTotalDistance,
@@ -252,7 +291,7 @@ struct HomeTab: View {
                 )
             }
 
-            // 伙伴台词贴在路段下方：让"路上的话"和"路"待在同一张卡里，不再悬空夹在两张卡之间。
+            // 伙伴台词放在位置条下方：它讲的是"我俩谁前谁后"，与上面的标记同源。
             if let companion {
                 Divider().background(Color.themeTrack)
                 CompanionDialogueBubble(
@@ -305,10 +344,12 @@ struct HomeTab: View {
                 Text("切换")
                     .font(.themeFootnote.weight(.semibold))
                     .foregroundStyle(Color.themeAccentText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
                     .background(Color.themeAccent.opacity(0.12))
                     .clipShape(Capsule())
+                    // 视觉仍是小胶囊，但把可点区域撑到 44pt 以上（HIG 最小可点区域）。
+                    .contentShape(Rectangle().inset(by: -9))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("切换线路")
@@ -429,24 +470,24 @@ struct HomeTab: View {
         return max(route.totalDistance - userTotalDistance, 0)
     }
 
-    /// 已点亮节点数（含起点与当前站），与线路页口径一致。
+    /// 已点亮节点数（里程已走过，含起点与走完的终点），与线路页、我的旅程口径一致。
     private var litNodeText: String {
         guard !nodes.isEmpty else { return "—" }
-        let lit = nodes.filter { $0.status == .completed || $0.status == .current }.count
-        return "\(lit)/\(nodes.count)"
+        return "\(RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userTotalDistance))/\(nodes.count)"
     }
 
     /// 伙伴差距数据块：没有伙伴时该位置改展示今日步数，保持三行数据的版式稳定。
     private var companionGap: (value: String, tint: Color, valueColor: Color?) {
-        guard let companion else { return ("", Color.themeAccentText, nil) }
-        let gap = abs(userTotalDistance - companionDistance)
-        if gap < 50 {
+        guard companion != nil else { return ("", Color.themeAccentText, nil) }
+        let state = CompanionGap.state(userDistance: userTotalDistance, companionDistance: companionDistance)
+        switch state.side {
+        case .tied:
             return ("并驾齐驱", Color.themeAccentText, Color.themeAccentText)
+        case .user:
+            return (CompanionGap.text(state), Color.themeLeadGreen, Color.themeLeadGreen)
+        case .companion:
+            return (CompanionGap.text(state), Color.themeAccentText, Color.themeAccentText)
         }
-        if userTotalDistance > companionDistance {
-            return ("领先 \(Formatters.distance(gap))", Color.themeLeadGreen, Color.themeLeadGreen)
-        }
-        return ("落后 \(Formatters.distance(gap))", Color.themeAccentText, Color.themeAccentText)
     }
 
     private var emptyRouteCard: some View {
@@ -458,13 +499,78 @@ struct HomeTab: View {
                     Text("点击选择一条线路开始云旅行").font(.themeFootnote).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.gray.opacity(0.5))
+                Image(systemName: "chevron.right").foregroundStyle(Color.themeTertiaryText)
             }
             .padding(16)
             .background(Color.themeCard)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - 走完线路的承接卡
+
+    /// 走完整条线路后的承接：之前只有一个横幅 + 一句标题，用户看到 100% 之后没有任何可做的事。
+    /// 这里补上成就数据与明确的下一步入口，让"完成"变成一个可以停留、可以继续的状态。
+    private func completionCard(_ route: Route) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Text("🏁").font(.system(size: 24))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("你走完了整条线路")
+                        .font(.themeSectionTitle)
+                        .foregroundStyle(Color.themePrimaryText)
+                    Text(route.name)
+                        .font(.themeFootnote)
+                        .foregroundStyle(Color.themeSecondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+            }
+
+            HStack(spacing: 12) {
+                completionMetric(
+                    title: "全程",
+                    value: "\(Formatters.kilometersRounded(route.totalDistance)) km"
+                )
+                Divider().frame(height: 32)
+                completionMetric(
+                    title: "点亮节点",
+                    value: "\(RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userTotalDistance))/\(nodes.count)"
+                )
+            }
+
+            Button(action: onOpenRoutePicker) {
+                Text("换一条线路继续")
+                    .font(.themeBody.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.themeAccentFill)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("换一条线路继续")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.themeCard)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .shadow(color: .black.opacity(0.06), radius: 12, x: 0, y: 5)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func completionMetric(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeSecondaryText)
+            Text(value)
+                .font(.themeBody.weight(.bold))
+                .foregroundStyle(Color.themeLeadGreen)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 今日步数
@@ -517,9 +623,19 @@ struct HomeTab: View {
                     .foregroundStyle(Color.themeTertiaryText)
             }
 
-            Text("距离来自「健康」，消耗与时长按步数估算")
+            // 步数涨、线路不动：跑步机/室内走动这类运动没有「步行+跑步距离」记录。
+            // 这是最容易被当成"数据坏了"的场景，需要就地说清楚，而不是只写在帮助页里。
+            if !isLoading, todaySteps > 0, todayDistance < 1 {
+                Text("今天的步数没有对应的「步行 + 跑步距离」（例如跑步机、室内走动），所以线路暂时不会前进。")
+                    .font(.themeCaption)
+                    .foregroundStyle(Color.themeAccentText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("距离来自「健康」，消耗与时长按步数估算。线路进度按步行距离累计，与这里的步数目标无关。")
                 .font(.themeCaption)
                 .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -529,19 +645,7 @@ struct HomeTab: View {
 
     /// 进度条：进度为 0 时不画色块，一旦有步数就至少留一个小圆头，避免"看着像没走"。
     private var goalProgressBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.themeTrack)
-                if goalProgress > 0 {
-                    Capsule()
-                        .fill(Color.themeAccent)
-                        .frame(width: max(geo.size.width * goalProgress, 6))
-                }
-            }
-        }
-        .frame(height: 8)
-        .animation(.easeOut(duration: 0.5), value: goalProgress)
-        .accessibilityHidden(true)
+        ProgressTrack(progress: goalProgress, height: 8, minimumFillWidth: 6)
     }
 
     /// 目标差值：已完成时改为正向表述，避免出现"还差 0 步"。
@@ -561,96 +665,5 @@ struct HomeTab: View {
     private var syncTimeText: String {
         guard let lastSyncAt else { return "尚未同步" }
         return "\(lastSyncAt.formatted(date: .omitted, time: .shortened)) 同步"
-    }
-
-    // MARK: - 近 7 天
-
-    /// 微柱图：只回答"最近七天达标了几天"，逐柱里程交给线路页与今日卡，不再重复。
-    private var weeklyTrendCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("近 7 天").font(.themeSectionTitle)
-                Spacer(minLength: 8)
-                Text("目标 \(Formatters.steps(dailyStepGoal)) 步 / 天")
-                    .font(.themeFootnote)
-                    .foregroundStyle(Color.themeSecondaryText)
-            }
-
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(Array(weeklyDisplayData.enumerated()), id: \.offset) { _, item in
-                    VStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(item.isReachedGoal ? Color.themeAccent : Color.themeAccent.opacity(0.28))
-                            .frame(width: 14, height: barHeight(for: item.steps))
-                            .frame(height: chartHeight, alignment: .bottom)
-                        Text(item.weekday)
-                            .font(.themeCaption)
-                            .foregroundStyle(item.isToday ? Color.themeAccentText : Color.themeTertiaryText)
-                            .frame(height: 16)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                // 目标基准线：底部对齐柱区后向上偏移（星期标签 16 + 间距 4）
-                DashedLine()
-                    .stroke(Color.themeTertiaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .frame(height: 1)
-                    .padding(.bottom, goalLineHeight + 20)
-                    .allowsHitTesting(false)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(weeklyAccessibilityLabel)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.themeCard)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-    }
-
-    private var weeklyAccessibilityLabel: String {
-        let days = weeklyDisplayData.map { "\($0.weekday) \(Formatters.steps($0.steps)) 步" }
-        return "近 7 天步数，目标 \(Formatters.steps(dailyStepGoal)) 步。" + days.joined(separator: "，")
-    }
-
-    /// 图表可用柱高（不含底部星期标签）
-    private var chartHeight: CGFloat { 44 }
-
-    /// 目标线相对底部的像素高度
-    private var goalLineHeight: CGFloat {
-        barHeight(for: dailyStepGoal)
-    }
-
-    /// 每周展示数据（从 weeklyData 映射）
-    private var weeklyDisplayData: [(steps: Int, weekday: String, isToday: Bool, isReachedGoal: Bool)] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let weekdayLabels = ["日", "一", "二", "三", "四", "五", "六"]
-
-        return weeklyData.map { record in
-            let weekday = calendar.component(.weekday, from: record.date)
-            return (
-                steps: record.steps,
-                weekday: weekdayLabels[weekday - 1],
-                isToday: calendar.isDate(record.date, inSameDayAs: today),
-                isReachedGoal: dailyStepGoal > 0 && record.steps >= dailyStepGoal
-            )
-        }
-    }
-
-    private func barHeight(for steps: Int) -> CGFloat {
-        let maxSteps = max(weeklyData.map { $0.steps }.max() ?? 1, dailyStepGoal)
-        guard maxSteps > 0 else { return 4 }
-        return max(CGFloat(steps) / CGFloat(maxSteps) * chartHeight, 4)
-    }
-}
-
-/// 虚线（用于图表目标基准线）。
-private struct DashedLine: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        return path
     }
 }

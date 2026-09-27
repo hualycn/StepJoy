@@ -30,20 +30,32 @@ final class MainViewModel {
     var todayDistance = 0.0
     var todayCalories = 0.0
     var todayActiveMinutes = 0
-    /// 最近7天平均每日行进距离（米），用于预估完成天数
+    /// 最近 7 天平均每日行进距离（米），用于预估完成天数。
+    /// 口径与首页「日均」一致：7 个自然日的距离合计 ÷ 7（分母恒为 7）。
     var recentAvgDailyDistance: Double = 0
     /// 最近7天每日步数/距离数据（含今日，今日为实时数据）
     var weeklyData: [DailyStepRecord] = []
     var progressResult: RouteProgressResult = .zero
     /// 当前线路上的虚拟位置（GCJ-02，与底图坐标系一致，由里程插值得出）。无坐标/无线路时为 nil。
     private(set) var virtualPosition: (latitude: Double, longitude: Double)?
-    var celebratedNode: RouteNode?
+    /// 待展示的节点庆祝队列：一次同步可能跨过多个节点（例如隔了几天没打开 App），
+    /// 逐个展示而不是只庆祝最靠前的那一个，后面的节点不会"静默点亮"。
+    private var celebrationQueue: [RouteNode] = []
+    /// 当前应展示的庆祝节点（队列头部）；由 RootTabView 的顶部横幅消费。
+    var celebratedNode: RouteNode? { celebrationQueue.first }
+    /// 刚刚走完整条线路的线路名；由 RootTabView 展示"你走完了整条线路"横幅。
+    private(set) var finishedRouteName: String?
     var authorizationDenied = false
     var errorMessage: String?
     /// 首次加载中：UI 用它展示占位，避免健康数据返回前显示 0 让用户以为数据丢失。
     var isLoading = true
     /// 最近一次成功同步的时间，用于界面上标注"数据更新于 …"。
     var lastSyncAt: Date?
+    /// 本次运行是否为首次安装（启动时还没有任何持久化状态）。
+    /// 首次安装不自动请求健康授权、也不自动同步：这些交给引导流程在用户看懂产品后再触发。
+    private(set) var isFirstLaunch = false
+    /// 首启引导是否已完成（来自 AppState.hasCompletedOnboarding）。false 时界面应重新展示引导。
+    private(set) var hasCompletedOnboarding = false
 
     /// 健康数据变化监听的去抖间隔：步数与距离两个查询会接连回调，合并为一次同步。
     private static let observationDebounce: Duration = .milliseconds(600)
@@ -53,6 +65,23 @@ final class MainViewModel {
     /// 每日数据的「定稿」阈值（天）：日期距今达到该天数后，成功取数即定稿，之后不再重复查询。
     /// 距今不足该天数的日期视为可能还在变化（手表延迟同步），每次同步都重新查 HealthKit 覆盖。
     private static let dailyFinalizeThresholdDays = 3
+    /// 历史数据（过去几天）与 7 天均值的重查节流窗口。
+    /// 健康数据每次变化都会触发增量同步，但"过去几天走了多少"和"7 天均值"变化很慢，
+    /// 没必要每次都重查 HealthKit（否则走路时每 0.6 秒会打约 8 次查询）。
+    private static let historyRefreshInterval: TimeInterval = 10 * 60
+    private static let averageRefreshInterval: TimeInterval = 60 * 60
+    private var lastHistoryRefreshAt: Date?
+    private var lastAverageRefreshAt: Date?
+    /// 最近一次重排近 7 天的日期：跨天后必须立刻重排，否则图表日期轴会停在昨天。
+    private var lastWeeklyDay: Date?
+    /// 「近 7 天日均」的窗口长度（天）：预估完成天数与首页日均共用同一口径，分母固定取该值，
+    /// 不随安装天数变化（否则 HealthKit 里安装前的历史数据会把日均放大）。
+    static let recentAverageDays: Double = 7
+    /// 步数 → 卡路里 / 活动分钟的估算系数。
+    /// 本 App 只申请「步数」「步行+跑步距离」两类读取权限，因此消耗与时长是估算值，
+    /// 界面上已明确标注"按步数估算"，不要把它当成健康 App 里的真实能量数据。
+    private static let kcalPerStep = 0.04
+    private static let stepsPerActiveMinute = 100
 
     init(
         healthProvider: HealthDataProvider,
@@ -107,28 +136,20 @@ final class MainViewModel {
         )
     }
 
-    /// - Parameter requestHealthAuthorization: 首次启动引导中会自行解释并请求授权，
-    ///   因此首启流程先传 false，等用户看完说明后再触发系统弹窗，避免弹窗盖在欢迎页上。
-    func loadAll(requestHealthAuthorization: Bool = true) async {
+    /// 首启（还没有任何持久化状态）不在这里请求授权：引导流程会先解释再触发系统弹窗，
+    /// 避免弹窗盖在欢迎页上。是否需要授权由 `isFirstLaunch` 自行判断，调用方不必传参。
+    func loadAll() async {
         defer { isLoading = false }
-        // 先请求 HealthKit 授权：refreshToday() 必须拿到授权后才能读到今日数据。
-        // 授权失败（用户拒绝/设备不可用）不阻断本地线路加载，仅标记授权状态供 UI 降级。
-        if requestHealthAuthorization {
-            do {
-                try await healthProvider.requestAuthorization()
-                authorizationDenied = false
-            } catch {
-                if let healthError = error as? HealthError,
-                   healthError == .authorizationDenied || healthError == .dataUnavailable {
-                    authorizationDenied = true
-                } else {
-                    errorMessage = describe(error)
-                }
-            }
-        }
 
         do {
+            isFirstLaunch = try !store.hasState()
             let state = try store.loadState()
+            hasCompletedOnboarding = state.hasCompletedOnboarding == true
+            // 非首启才自动请求授权：refreshToday() 必须拿到授权后才能读到今日数据。
+            // 授权失败（用户拒绝/设备不可用）不阻断本地线路加载，仅标记授权状态供 UI 降级。
+            if !isFirstLaunch {
+                await requestHealthAuthorization()
+            }
             lastSyncAt = state.lastSyncAt
             routes = try routeProvider.loadRoutes()
 
@@ -143,22 +164,30 @@ final class MainViewModel {
                 currentProgress = try store.loadProgress(for: route)
             }
             recompute()
-            // 未请求授权时（首启引导阶段）跳过健康数据读取，等引导结束后统一同步。
-            if requestHealthAuthorization {
+            // 历史脏数据清理：早期版本可能在同一天写入多条缓存记录，先收敛成一天一条。
+            deduplicateDailyRecords()
+            // 伙伴线路进度同样去重：(伙伴, 线路) 只保留一条，避免查询命中 0 里程的那条。
+            deduplicateCompanionProgress()
+            // 首启时跳过健康数据读取，等引导结束后统一同步。
+            if !isFirstLaunch {
                 await refreshToday()
+                // 启动时把近 7 天历史与日均补齐（沿用已定稿缓存，只有首启才会逐天查询）；
+                // 后续增量同步按节流窗口决定是否重查。
+                await refreshHistoryIfNeeded(force: false)
             }
+            // 走到这里说明本地状态与健康数据都读到了，清掉可能残留的旧错误提示。
+            errorMessage = nil
         } catch {
             errorMessage = describe(error)
         }
     }
 
-    /// - Parameter requestsAuthorization: false 表示用户明确暂不授权（引导里选择"先看看"），
-    ///   此时只做本地数据刷新与降级标记，不再弹系统授权框。
     /// - Parameter refreshWeeklyHistory: true 时强制重新向 HealthKit 拉取近 7 天历史（下拉刷新用）。
-    func syncFromHealth(
-        requestsAuthorization: Bool = true,
-        refreshWeeklyHistory: Bool = false
-    ) async {
+    ///
+    /// 注意：这里刻意**不再顺带请求授权**。同步会被健康数据变化高频触发（走路时每 600ms 一次），
+    /// 每次都去要一次权限既浪费、也容易在授权被拒时反复翻转状态；请求授权只在用户明确要求时发生
+    /// （首启引导、「去授权」按钮），见 `requestHealthAuthorization()`。
+    func syncFromHealth(refreshWeeklyHistory: Bool = false) async {
         // 重入保护：回前台刷新、手动刷新、监听回调可能同时触发。
         if isSyncing { return }
         isSyncing = true
@@ -171,10 +200,6 @@ final class MainViewModel {
             // 首启尤其明显：全局游标还停在安装时刻，一次补记就能把新线路记满。
             let targetRoute = currentRoute
 
-            if requestsAuthorization {
-                try await healthProvider.requestAuthorization()
-                authorizationDenied = false
-            }
             // 授权成功后开启变化监听（幂等）。
             startObserving()
 
@@ -185,6 +210,11 @@ final class MainViewModel {
             // 固定 fetch 截止时间：把"查询"与"记账"锁定在同一时间戳，便于诊断与回放。
             let fetchEnd = Date.now
             let previous = progressResult
+            // 与 previous 配对的线路 id：从取 previous 到验收据之间隔着 await，
+            // 这期间用户可能已经切走（切换线路时会跳过自己的同步直接改 currentRoute）。
+            // 若此时用"新线路的 progressResult"去和"旧线路的 previous"比对，就会误判跨越节点，
+            // 甚至误弹"你走完了整条线路"。因此庆祝只在"线路没变过"时才触发。
+            let previousRouteID = currentRoute?.id
             // 锚点查询保证每笔样本只计一次：即使健康数据频繁变化触发多次同步也不会重复累加。
             let increment = try await healthProvider.fetchIncrement(
                 from: since,
@@ -218,27 +248,127 @@ final class MainViewModel {
             lastSyncAt = fetchEnd
 
             recompute()
-            triggerCelebration(from: previous, to: progressResult)
+            if currentRoute?.id == previousRouteID {
+                triggerCelebration(from: previous, to: progressResult)
+            }
             buildSummaries()
-            // 今日数据与增量同步解耦：无论当前线路是否就绪，都刷新今日数据。
+            // 今日数据每次都刷新：用户在走动时它变化最快。
             await refreshToday()
-            // 刷新每周趋势数据（HealthKit 为准 + 今日实时 + 跨天滚动缓存）
-            await loadWeeklyData(forceRefresh: refreshWeeklyHistory)
+            // 近 7 天历史与日均按节流窗口重查（跨天/下拉刷新时立即重查）。
+            await refreshHistoryIfNeeded(force: refreshWeeklyHistory)
+            // 同步成功：清掉可能残留的旧错误提示，避免一次抖动之后红卡一直挂着。
+            errorMessage = nil
         } catch {
             if let healthError = error as? HealthError,
                healthError == .authorizationDenied || healthError == .dataUnavailable {
+                // 授权类问题统一由首页的降级卡提示，不再同时弹一张"数据读取失败"，避免两张卡打架。
                 authorizationDenied = true
+            } else {
+                errorMessage = describe(error)
             }
-            errorMessage = describe(error)
             // 增量同步失败不阻塞今日数据刷新：授权后单独重试读取今日数据。
             await refreshToday()
-            await loadWeeklyData(forceRefresh: refreshWeeklyHistory)
+            updateTodayBarFromLiveValues()
         }
     }
 
     /// 手动刷新（首页/线路页下拉刷新）：重新同步健康数据，并强制重取近 7 天历史。
     func refreshAll() async {
+        // 后台同步（健康数据变化触发）正在跑时，原来的实现会直接 return，
+        // 表现为"用户下拉了、界面没任何反应"。这里先等在途同步结束，再强制执行一次带历史刷新的同步。
+        await waitForInFlightSync()
         await syncFromHealth(refreshWeeklyHistory: true)
+    }
+
+    /// 等待在途同步结束（最多 5 秒，避免异常情况下把下拉刷新的转圈一直挂住）。
+    private func waitForInFlightSync() async {
+        let step: Duration = .milliseconds(80)
+        var waited: Duration = .zero
+        while isSyncing, waited < .seconds(5) {
+            try? await Task.sleep(for: step)
+            waited += step
+        }
+    }
+
+    /// 把「每天多条」的历史缓存收敛成一天一条：
+    /// 同一天优先保留已定稿的记录，其次保留步数更多的那条（更接近晚到的完整数据），其余删除。
+    private func deduplicateDailyRecords() {
+        guard let all = try? modelContext.fetch(FetchDescriptor<DailyStepRecord>()) else { return }
+        let calendar = Calendar.current
+        var bestByDay: [Date: DailyStepRecord] = [:]
+        var toDelete: [DailyStepRecord] = []
+
+        for record in all {
+            let day = calendar.startOfDay(for: record.date)
+            guard let current = bestByDay[day] else {
+                bestByDay[day] = record
+                continue
+            }
+            let isNewFinalized = record.isFinalized == true
+            let isCurrentFinalized = current.isFinalized == true
+            let shouldKeepNew = (isNewFinalized && !isCurrentFinalized)
+                || (isNewFinalized == isCurrentFinalized && record.steps > current.steps)
+            if shouldKeepNew {
+                toDelete.append(current)
+                bestByDay[day] = record
+            } else {
+                toDelete.append(record)
+            }
+        }
+
+        guard !toDelete.isEmpty else { return }
+        for record in toDelete {
+            modelContext.delete(record)
+        }
+        modelContext.saveAndLog()
+    }
+
+    /// 伙伴线路进度去重：同一 (伙伴, 线路) 只保留一条记录。
+    ///
+    /// 查询侧取的是 `.first`，一旦存在重复行（历史异常或并发插入），命中 0 里程的那条就会表现成
+    /// "伙伴忽然回到起点"、地图上标记消失。保留"走过更多里程"的那条，其次保留更新更晚的。
+    private func deduplicateCompanionProgress() {
+        guard let all = try? modelContext.fetch(FetchDescriptor<CompanionRouteProgress>()) else { return }
+        var bestByPair: [String: CompanionRouteProgress] = [:]
+        var toDelete: [CompanionRouteProgress] = []
+
+        for record in all {
+            let key = "\(record.companion.id.uuidString)|\(record.route.id.uuidString)"
+            guard let current = bestByPair[key] else {
+                bestByPair[key] = record
+                continue
+            }
+            let isBetter = record.totalDistance > current.totalDistance
+                || (record.totalDistance == current.totalDistance && record.updatedAt > current.updatedAt)
+            if isBetter {
+                toDelete.append(current)
+                bestByPair[key] = record
+            } else {
+                toDelete.append(record)
+            }
+        }
+
+        guard !toDelete.isEmpty else { return }
+        for record in toDelete {
+            modelContext.delete(record)
+        }
+        modelContext.saveAndLog()
+    }
+
+    /// 主动请求健康数据授权（首启引导、点「去授权」时调用）。
+    /// 与增量同步分开：同步是高频的，授权请求只在用户明确要求时发生。
+    func requestHealthAuthorization() async {
+        do {
+            try await healthProvider.requestAuthorization()
+            authorizationDenied = false
+        } catch {
+            if let healthError = error as? HealthError,
+               healthError == .authorizationDenied || healthError == .dataUnavailable {
+                authorizationDenied = true
+            } else {
+                errorMessage = describe(error)
+            }
+        }
     }
 
     /// 重新申请健康数据授权（授权被拒/禁用后的“去授权”入口）。
@@ -246,6 +376,7 @@ final class MainViewModel {
     ///   需由 UI 引导用户前往系统设置手动开启。
     func requestAuthorizationAgain() async -> Bool {
         if await healthProvider.isAuthorizationUndetermined() {
+            await requestHealthAuthorization()
             await syncFromHealth()
             return true
         }
@@ -288,6 +419,10 @@ final class MainViewModel {
     /// 切换后的线路不接收任何历史增量补偿——只累计选中期间产生的步数/距离。
     func switchRoute(to route: Route) async {
         guard route.id != currentRoute?.id else { return }
+        // 0. 先等在途同步结束：syncFromHealth 有重入保护（isSyncing 时直接返回），
+        //    不等的话切换会与"上一条线路的增量写入"并发，出现把旧线路的步数按新线路结算的窗口。
+        //    等它结束后，下面这次同步才会真正执行（把增量记到切换前的线路上）。
+        await waitForInFlightSync()
         // 1. 同步增量到切换前的线路并推进全局游标；失败不阻断切换，增量会在后续同步中补计。
         await syncFromHealth()
         // 2. 切换到目标线路：只加载其既有进度，不追加任何增量。
@@ -305,7 +440,37 @@ final class MainViewModel {
     }
 
     func clearCelebration() {
-        celebratedNode = nil
+        // 先收掉"走完线路"的横幅（它优先展示），再逐条收节点横幅。
+        if finishedRouteName != nil {
+            finishedRouteName = nil
+            return
+        }
+        guard !celebrationQueue.isEmpty else { return }
+        celebrationQueue.removeFirst()
+    }
+
+    /// 重置当前线路的累计进度：里程与步数清零，重新从起点开始。
+    ///
+    /// 只影响用户自己的进度；伙伴在这条线路上的位置与旅行日记都不受影响。
+    /// - Returns: 是否真的完成了重置（未选择线路、或保存失败时返回 false）。
+    @discardableResult
+    func resetCurrentRouteProgress() -> Bool {
+        guard let route = currentRoute else { return false }
+        let progress = (try? store.loadProgress(for: route))
+            ?? RouteProgress(totalSteps: 0, totalDistance: 0, route: route)
+        progress.totalSteps = 0
+        progress.totalDistance = 0
+        progress.updatedAt = .now
+        do {
+            try store.saveProgress(progress)
+            currentProgress = progress
+            recompute()
+            buildSummaries()
+            return true
+        } catch {
+            errorMessage = describe(error)
+            return false
+        }
     }
 
     private func buildSummaries() {
@@ -348,9 +513,9 @@ final class MainViewModel {
             let today = try await healthProvider.fetchTotal(from: startOfDay, to: .now)
             todaySteps = today.steps
             todayDistance = today.distance
-            // 卡路里与活动分钟按步数估算（每步约0.04大卡，每分钟约100步）
-            todayCalories = Double(todaySteps) * 0.04
-            todayActiveMinutes = max(todaySteps / 100, 0)
+            // 卡路里与活动分钟按步数估算（系数见文件头的 kcalPerStep / stepsPerActiveMinute）。
+            todayCalories = Double(todaySteps) * Self.kcalPerStep
+            todayActiveMinutes = todaySteps / Self.stepsPerActiveMinute
         } catch {
             // 未授权/数据不可用时标记授权状态，供 UI 展示降级卡片，而不是静默显示 0。
             if let healthError = error as? HealthError,
@@ -358,26 +523,60 @@ final class MainViewModel {
                 authorizationDenied = true
             }
         }
-        // 刷新最近7天平均距离
-        await refreshRecentAverage()
     }
 
-    /// 查询最近7天（含今日）的平均每日行进距离。
+    // MARK: - 历史数据节流
+
+    /// 按节流窗口刷新「近 7 天历史」与「7 天日均」。
+    ///
+    /// 增量同步会被健康数据的每次变化触发（去抖 600ms），但这两项变化很慢：
+    /// 过去几天走了多少、7 天均值是多少，没必要每 0.6 秒重查 8 次 HealthKit。
+    /// 跨天或手动刷新（force）时立即重查；否则只把"今天"这根柱子换成最新实时值（零查询）。
+    private func refreshHistoryIfNeeded(force: Bool) async {
+        let today = Calendar.current.startOfDay(for: .now)
+        let dayChanged = lastWeeklyDay != today
+        // 历史（过去几天）
+        if force || dayChanged || shouldRefresh(lastHistoryRefreshAt, interval: Self.historyRefreshInterval) {
+            await loadWeeklyData(forceRefresh: force)
+            lastHistoryRefreshAt = .now
+            lastWeeklyDay = today
+        } else {
+            updateTodayBarFromLiveValues()
+        }
+        // 7 天日均（「预计完成」的输入）
+        if force || dayChanged || shouldRefresh(lastAverageRefreshAt, interval: Self.averageRefreshInterval) {
+            await refreshRecentAverage()
+            lastAverageRefreshAt = .now
+        }
+    }
+
+    private func shouldRefresh(_ lastRefresh: Date?, interval: TimeInterval) -> Bool {
+        guard let lastRefresh else { return true }
+        return Date.now.timeIntervalSince(lastRefresh) >= interval
+    }
+
+    /// 只把「今天」这根柱子更新为最新实时值，不触发任何 HealthKit 查询。
+    private func updateTodayBarFromLiveValues() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        guard let index = weeklyData.firstIndex(where: { calendar.isDate($0.date, inSameDayAs: today) }) else { return }
+        // 替换同一天不会打乱升序；今天的柱子始终来自实时值，不写缓存。
+        weeklyData[index] = DailyStepRecord(date: today, steps: todaySteps, distance: todayDistance)
+    }
+
+    /// 查询最近 7 天（含今日，今日为实时值）的平均每日行进距离。
+    ///
+    /// 口径必须与首页「日均」保持一致：分子是最近 7 个自然日的距离合计，分母恒为 7。
+    /// 这里曾用「已安装天数 + 1」当分母（新用户不被未使用的天数稀释），但 HealthKit 能读到
+    /// 安装之前的历史数据，分子始终是满 7 天、分母却可能只有 1~6，于是日均被放大最多 7 倍，
+    /// 「预计完成」严重偏乐观，还和首页显示的日均互相矛盾。
     private func refreshRecentAverage() async {
         let calendar = Calendar.current
         let end = Date()
         guard let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: end)) else { return }
         do {
             let week = try await healthProvider.fetchTotal(from: start, to: end)
-            // 分母取「已安装天数」与 7 的较小值：新用户不会被尚未使用的那几天稀释，
-            // 也不会出现除以 0 的情况（至少按 1 天算）。
-            let installedDays = calendar.dateComponents(
-                [.day],
-                from: calendar.startOfDay(for: (try? store.loadState())?.installDate ?? end),
-                to: calendar.startOfDay(for: end)
-            ).day ?? 6
-            let divisor = Double(max(min(installedDays + 1, 7), 1))
-            recentAvgDailyDistance = week.distance / divisor
+            recentAvgDailyDistance = week.distance / Self.recentAverageDays
         } catch {
             // 查询失败时保持旧值
         }
@@ -486,8 +685,21 @@ final class MainViewModel {
 
     private func triggerCelebration(from previous: RouteProgressResult, to current: RouteProgressResult) {
         guard celebrationRules.contains(where: { $0.shouldCelebrate(from: previous, to: current) }) else { return }
-        if let crossedIndex = previous.nextIndex, crossedIndex < sortedSegments.count {
-            celebratedNode = sortedSegments[crossedIndex].node
+        let segments = sortedSegments
+        // 本次跨过的节点区间 [start, end)：已抵达终点时 current.nextIndex 为 nil，
+        // 区间右端取线路末尾（末节点即终点）。
+        let start = previous.nextIndex ?? 0
+        let end = current.nextIndex ?? segments.count
+        let didFinishRoute = current.nextIndex == nil
+        // 走完线路时，终点由"你走完了整条线路"横幅代表，不再重复入队一个普通节点庆祝。
+        let lastCelebratedNodeIndex = didFinishRoute ? end - 1 : end
+        if start < lastCelebratedNodeIndex {
+            for index in start..<lastCelebratedNodeIndex where segments.indices.contains(index) {
+                celebrationQueue.append(segments[index].node)
+            }
+        }
+        if didFinishRoute, let routeName = currentRoute?.name {
+            finishedRouteName = routeName
         }
     }
 

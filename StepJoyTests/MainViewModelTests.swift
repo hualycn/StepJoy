@@ -14,21 +14,22 @@ import XCTest
 @MainActor
 final class MainViewModelTests: XCTestCase {
 
+    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
+    private var db: TestModelContainer!
+
     private func makeSUT(
         health: MockHealthDataProvider? = nil,
         store: MockProgressStore? = nil
     ) -> MainViewModel {
         // 内存容器提供 modelContext（仅 DailyStepRecord 缓存会写入）。
-        let schema = Schema([DailyStepRecord.self])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(for: schema, configurations: [configuration])
+        db = try! TestModelContainer(models: [DailyStepRecord.self])
         return MainViewModel(
             healthProvider: health ?? MockHealthDataProvider(),
             routeProvider: MockRouteProvider(),
             store: store ?? MockProgressStore(),
             calculator: ProgressCalculator(),
             celebrationRules: [NodeCrossedRule()],
-            modelContext: container.mainContext
+            modelContext: db.context
         )
     }
 
@@ -72,6 +73,42 @@ final class MainViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.currentProgress?.totalSteps, 200)
         XCTAssertEqual(vm.currentProgress?.totalDistance ?? 0, 300, accuracy: 0.001)
+    }
+
+    /// 回归：日均的分子是「最近 7 天」的合计，分母必须恒为 7。
+    ///
+    /// 曾经用「已安装天数 + 1」当分母，而 HealthKit 能读到安装之前的历史数据，
+    /// 于是新装用户头几天的日均被放大最多 7 倍，「预计完成」严重偏乐观，
+    /// 还和首页显示的日均互相矛盾。安装当天（本用例的 Mock 状态：installDate = 现在）
+    /// 也必须除以 7。
+    func testRecentAverageAlwaysDividesBySevenDays() async {
+        let health = MockHealthDataProvider()
+        // 最近 7 天合计 14 km（MockHealthDataProvider 不区分时间窗，直接返回该值）。
+        health.totalDistance = 14_000
+        let vm = makeSUT(health: health)
+
+        await vm.loadAll()
+
+        XCTAssertEqual(vm.recentAvgDailyDistance, 2_000, accuracy: 0.001)
+    }
+
+    /// 「预计完成」与首页日均共用同一个 recentAvgDailyDistance。
+    func testEstimatedCompletionUsesRecentAverage() async {
+        let health = MockHealthDataProvider()
+        health.totalDistance = 14_000
+        health.incrementDistance = 7_000
+        let vm = makeSUT(health: health)
+        await vm.loadAll()
+        let route = vm.routes[0]
+        await vm.switchRoute(to: route)
+        await vm.syncFromHealth()
+
+        // 环湖漫游 60 km，已走 7 km → 剩余 53 km ÷ 2 km/天 = 26.5 → 27 天。
+        let text = CompletionEstimator.text(
+            remainingDistance: route.totalDistance - (vm.currentProgress?.totalDistance ?? 0),
+            averageDailyDistance: vm.recentAvgDailyDistance
+        )
+        XCTAssertEqual(text, "27天")
     }
 
     func testCrossingNodeTriggersCelebration() async {

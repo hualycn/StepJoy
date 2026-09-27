@@ -54,7 +54,6 @@ struct JourneySummaryView: View {
                 } else {
                     emptyHint
                 }
-                footnote
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
@@ -93,6 +92,13 @@ struct JourneySummaryView: View {
                     .foregroundStyle(Color.themePrimaryText)
                     .monospacedDigit()
             }
+
+            // 口径说明紧跟累计数字：此前只在页面最底部一行小字里提过，
+            // 很容易被当成"所有步数"，让用户觉得数据凭空少了一截。
+            Text("统计范围：本机安装以来、已计入线路的运动数据；未选线路期间的步数不计入任何线路。")
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider().background(Color.themeTrack)
 
@@ -146,6 +152,13 @@ struct JourneySummaryView: View {
                     value: "\(stats.finishedRouteCount)"
                 )
             }
+
+            // 口径说明：这三个数字都按主线路统计（不含长线路章节），与"点亮节点"同一口径；
+            // 不写清楚的话，走过 3 章的用户会以为"走完线路 0"是数据丢了。
+            Text("以上均按主线路统计（不含长线路章节）：走完某一章不会算作走完整条线路，但章节进度照常计入累计里程。")
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,16 +257,7 @@ struct JourneySummaryView: View {
                 .foregroundStyle(Color.themeSecondaryText)
                 .monospacedDigit()
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.themeTrack)
-                    Capsule()
-                        .fill(Color.themeAccent)
-                        .frame(width: max(geo.size.width * min(summary.percent / 100, 1), 0))
-                }
-            }
-            .frame(height: 6)
-            .accessibilityHidden(true)
+            ProgressTrack(progress: summary.percent / 100, height: 6)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -283,10 +287,4 @@ struct JourneySummaryView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
     }
 
-    private var footnote: some View {
-        Text("统计范围：本机安装以来、已计入线路的运动数据；未选线路期间的步数不计入任何线路。")
-            .font(.themeCaption)
-            .foregroundStyle(Color.themeTertiaryText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
 }

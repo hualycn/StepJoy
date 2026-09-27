@@ -47,7 +47,7 @@ struct CompanionDialogueEngine {
     /// 优先从 CompanionDialogues.json 读取，读取失败时使用内置默认文案。
     func dialogue(for scene: DialogueScene, companion: Companion, nodeName: String? = nil) -> String {
         // 尝试从 JSON 资源读取
-        if let jsonDialogue = dialogueFromJSON(scene: scene, personality: companion.personality) {
+        if let jsonDialogue = dialogueFromJSON(scene: scene, personality: companion.personality, nodeName: nodeName) {
             return jsonDialogue
         }
         // 内置默认文案
@@ -59,20 +59,23 @@ struct CompanionDialogueEngine {
         userDistance: Double,
         companionDistance: Double,
         companion: Companion,
-        isNewOvertake: Bool = false,
-        nodeName: String? = nil
+        isNewOvertake: Bool = false
     ) -> String {
-        let gap = abs(userDistance - companionDistance)
+        let state = CompanionGap.state(userDistance: userDistance, companionDistance: companionDistance)
 
         if isNewOvertake {
-            return dialogue(for: userDistance > companionDistance ? .userOvertakes : .companionOvertakes, companion: companion)
+            return dialogue(
+                for: state.isUserAhead ? .userOvertakes : .companionOvertakes,
+                companion: companion
+            )
         }
 
-        if gap < 50 {
+        switch state.side {
+        case .tied:
             return dialogue(for: .closeRace, companion: companion)
-        } else if userDistance > companionDistance {
+        case .user:
             return dialogue(for: .userAhead, companion: companion)
-        } else {
+        case .companion:
             return dialogue(for: .companionAhead, companion: companion)
         }
     }
@@ -82,7 +85,11 @@ struct CompanionDialogueEngine {
     /// 对话资源只解析一次：引擎会在多个页面的渲染路径里被调用，避免重复读盘 + 解析 JSON。
     private static var cachedDialogues: [String: Any]?
 
-    private func dialogueFromJSON(scene: DialogueScene, personality: CompanionPersonality) -> String? {
+    private func dialogueFromJSON(
+        scene: DialogueScene,
+        personality: CompanionPersonality,
+        nodeName: String?
+    ) -> String? {
         let json: [String: Any]
         if let cached = Self.cachedDialogues {
             json = cached
@@ -97,11 +104,43 @@ struct CompanionDialogueEngine {
 
         guard let personalityDict = json[personality.rawValue] as? [String: Any],
               let dialogues = personalityDict[scene.rawValue] as? [String],
-              !dialogues.isEmpty else {
+              let picked = stablePick(from: dialogues, scene: scene, personality: personality) else {
             return nil
         }
-        return dialogues.randomElement()
+        // 文案里可以用 {node} 占位（目前只有「到达节点」场景用到）：代入实际站名，
+        // 拿不到站名时退回"下一站"，与内置默认文案的口径保持一致。
+        guard picked.contains("{node}") else { return picked }
+        return picked.replacingOccurrences(of: "{node}", with: nodeName ?? "下一站")
     }
+
+    /// 按「性格 + 场景 + 自然日」稳定挑选一句文案。
+    ///
+    /// 为什么不用 `randomElement()`：首页每次步数同步（走路时每几百毫秒一次）都会重新求值 body，
+    /// 随机取词会让同一场景下的台词不停跳变，用户看到的是"伙伴说话一直在变"。
+    /// 按日稳定后，一天之内同一场景只说同一句，换场景或跨天才换（顺带让截图可复现）。
+    private func stablePick(
+        from dialogues: [String],
+        scene: DialogueScene,
+        personality: CompanionPersonality
+    ) -> String? {
+        guard !dialogues.isEmpty else { return nil }
+        // FNV-1a：跨进程稳定（不能用 Swift 的 hashValue，它每个进程都会变）。
+        let key = "\(personality.rawValue)|\(scene.rawValue)|\(Self.dayKeyFormatter.string(from: .now))"
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        return dialogues[Int(hash % UInt64(dialogues.count))]
+    }
+
+    /// 自然日键（本地时区），用于"同一天同一句"的稳定挑选。
+    private static let dayKeyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter
+    }()
 
     // MARK: - 内置默认文案
 

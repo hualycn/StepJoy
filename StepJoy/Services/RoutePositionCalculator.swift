@@ -29,12 +29,13 @@ struct RoutePositionCalculator {
         guard nodeDistances.count == coordinates.count, nodeDistances.count > 0 else { return nil }
         guard let first = coordinates.first, let lat0 = first.latitude, let lon0 = first.longitude else { return nil }
 
+        // 只有一个节点：无论进度如何都返回该点。
+        // 必须放在总长校验之前：单节点线路的总长为 0，先校验总长会把它误判成"无坐标线路"。
+        if nodeDistances.count == 1 { return (lat0, lon0) }
+
         let total = nodeDistances[nodeDistances.count - 1]
         guard total > 0 else { return nil }
         let clamped = min(max(distance, 0), total)
-
-        // 只有一个节点：无论进度如何都返回该点。
-        if nodeDistances.count == 1 { return (lat0, lon0) }
 
         // 定位当前里程所在的段 [index, index+1]。
         var index = 0

@@ -57,7 +57,8 @@ final class RouteDisplayBuilderTests: XCTestCase {
     func testKeyNodeIndexesKeepsStartAndEndForLoop() {
         // 环线行程中：起点（已完成）、当前目标与终点必须同时保留，即使首尾为同一节点实体。
         let statuses: [NodeStatus] = [.completed, .completed, .current, .upcoming, .finish]
-        XCTAssertEqual(RouteDisplayBuilder.keyNodeIndexes(statuses: statuses), [0, 2, 4])
+        // 0=起点，1=上一个已到达节点，2=当前目标，4=终点。
+        XCTAssertEqual(RouteDisplayBuilder.keyNodeIndexes(statuses: statuses), [0, 1, 2, 4])
     }
 
     func testKeyNodeIndexesAtStartDedupesByPosition() {
@@ -74,5 +75,16 @@ final class RouteDisplayBuilderTests: XCTestCase {
 
     func testKeyNodeIndexesEmpty() {
         XCTAssertEqual(RouteDisplayBuilder.keyNodeIndexes(statuses: []), [])
+    }
+
+    // MARK: - 伙伴标记与节点标记重叠
+
+    func testCompanionOverlapsNodeMarker() {
+        let distances = [0.0, 3_000, 6_000]
+        // 正好停在节点上、或误差在容差内 → 视为重叠（地图上会把伙伴标记挪开一点）。
+        XCTAssertTrue(RouteDisplayBuilder.overlapsNodeMarker(distance: 3_000, nodeDistances: distances))
+        XCTAssertTrue(RouteDisplayBuilder.overlapsNodeMarker(distance: 3_100, nodeDistances: distances))
+        // 离开节点超过容差 → 不重叠。
+        XCTAssertFalse(RouteDisplayBuilder.overlapsNodeMarker(distance: 3_500, nodeDistances: distances))
     }
 }

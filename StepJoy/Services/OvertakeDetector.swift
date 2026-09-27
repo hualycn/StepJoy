@@ -4,7 +4,7 @@
 //
 //  职责：超越事件检测器（50m 防抖，避免频繁翻转），记录超越历史。
 //  依赖：OvertakeEvent、Companion、Route。
-//  被谁使用：ViewModel、通知调度器。
+//  被谁使用：CompanionProgressService（检测结果落库/发通知由其负责）。
 //
 
 import Foundation
@@ -22,9 +22,14 @@ struct OvertakeResult {
 struct OvertakeDetector {
 
     /// 防抖阈值（米）：差距超过此值才算正式超越。
-    private let debounceThreshold: Double = 50
+    /// 与界面「并驾齐驱」共用同一阈值，避免"界面说并驾齐驱、却弹出超越特效"。
+    private let debounceThreshold: Double = CompanionGap.closeRaceThreshold
 
     /// 检测是否发生新的超越事件。
+    ///
+    /// 返回值的 `type` 始终是"当前领先者"（差距在防抖阈值内时除外，那时为 nil），
+    /// 即使 `isNewOvertake == false` 也有意义：调用方（CompanionProgressService）用它落库基准。
+    /// 基准必须持久化，否则首次判定永远建立不了基准，超越功能会整体失效。
     /// - Parameters:
     ///   - userDistance: 用户当前距离
     ///   - companionDistance: 伙伴当前距离
@@ -77,8 +82,4 @@ struct OvertakeDetector {
         )
     }
 
-    /// 从超越事件历史中获取最近一次的领先者。
-    func lastLeader(from events: [OvertakeEvent]) -> OvertakeType? {
-        events.sorted(by: { $0.date > $1.date }).first?.type
-    }
 }

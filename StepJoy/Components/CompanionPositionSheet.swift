@@ -4,7 +4,7 @@
 //
 //  职责：伙伴位置手动设置页（回到起点/和我平齐/前进到节点/拖动微调）。
 //  依赖：CompanionRouteProgress、Route。
-//  被谁使用：伙伴 Tab、设置页。
+//  被谁使用：伙伴 Tab（以及 RootTabView 的 DEBUG 视觉排查入口）。
 //
 //  说明：微调滑块为自绘的 PositionSlider（单条轨道），不使用系统 Slider：
 //       系统 Slider 在「label + minimumValueLabel + maximumValueLabel」组合下会额外渲染一行元素，
@@ -82,12 +82,11 @@ struct CompanionPositionSheet: View {
                         // 进度条
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color.gray.opacity(0.15))
-                                    .frame(height: 8)
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color.themeCompanionMarker)
-                                    .frame(width: geo.size.width * progressRatio, height: 8)
+                                ProgressTrack(
+                                    progress: progressRatio,
+                                    height: 8,
+                                    fill: Color.themeCompanionMarker
+                                )
                                 // 用户位置标记：与首页对比卡保持同一套语义（你=深橙，伙伴=浅橙）
                                 Circle()
                                     .fill(Color.themeAccentText)
@@ -139,7 +138,7 @@ struct CompanionPositionSheet: View {
                                         }
                                     }
                                     .padding(12)
-                                    .background(isActive ? Color.themeAccent.opacity(0.1) : Color.gray.opacity(0.05))
+                                    .background(isActive ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
@@ -172,9 +171,8 @@ struct CompanionPositionSheet: View {
                         .accessibilityHidden(true)
                     }
 
-                    Spacer(minLength: 20)
-
-                    // 确认按钮
+                    // 确认按钮只保留底部这一处：此前导航栏右上角还有一个同名的「确认」，
+                    // 两个入口做同一件事，容易让用户以为漏点了什么。
                     Button {
                         onConfirm(adjustedDistance)
                     } label: {
@@ -183,9 +181,10 @@ struct CompanionPositionSheet: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(Color.themeAccentText)
+                            .background(Color.themeAccentFill)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
                     }
+                    .padding(.top, 4)
                 }
                 .padding(20)
             }
@@ -194,11 +193,6 @@ struct CompanionPositionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("取消") { onCancel() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("确认") { onConfirm(adjustedDistance) }
-                        .fontWeight(.semibold)
-                        .tint(Color.themeAccentText)
                 }
             }
         }

@@ -29,6 +29,14 @@ enum Theme {
                 ? UIColor(red: 1.0, green: 0.72, blue: 0.55, alpha: 1)
                 : UIColor(hex: 0xc8501f)
         })
+        /// 实心按钮的底色：白字压在上面，两种模式下都必须够深（≥4.5:1）。
+        /// 不能复用 accentText —— 它在深色模式下是浅橙（#FFB88C），白字压上去只有约 1.7:1，
+        /// 表现就是"深色模式里主按钮看不清"。文字色仍然用 accentText。
+        static let accentFill = Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.74, green: 0.30, blue: 0.12, alpha: 1)
+                : UIColor(hex: 0xc8501f)
+        })
         /// 伙伴标记浅橙（地图上的伙伴位置标记）
         static let companionMarker = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
@@ -79,6 +87,9 @@ enum Theme {
                 ? UIColor(red: 0.270, green: 0.227, blue: 0.192, alpha: 1)
                 : UIColor(hex: 0xf1e3d5)
         })
+        /// 未选中卡片的淡填充：选择器/设置里的"未选中"状态统一用它。
+        /// 之前各处写 `Color.gray.opacity(0.05)`，深色模式下几乎不可见。
+        static let subtleFill = track.opacity(0.55)
         /// 领先绿色
         static let leadGreen = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
@@ -98,6 +109,14 @@ enum Theme {
         static let option: CGFloat = 14
         /// 全圆角（胶囊）
         static let pill: CGFloat = 20
+    }
+
+    // MARK: - 动效时长
+
+    enum Timing {
+        /// 顶部/底部提示横幅的自动消失时长。
+        /// 统一成一个值：同类"看一眼就够"的反馈不该一个 3 秒、一个 3.5 秒。
+        static let banner: Duration = .seconds(3.5)
     }
 
     // MARK: - 字号
@@ -154,10 +173,14 @@ extension Color {
     static let themeAccent = Theme.Colors.accent
     /// 强调文字色（加深橙，用于文字与实心按钮）
     static let themeAccentText = Theme.Colors.accentText
+    /// 实心按钮底色（白字压在上面，深色模式下也不会糊）
+    static let themeAccentFill = Theme.Colors.accentFill
     /// 伙伴标记浅橙
     static let themeCompanionMarker = Theme.Colors.companionMarker
     /// 进度条轨道
     static let themeTrack = Theme.Colors.track
+    /// 未选中卡片的淡填充
+    static let themeSubtleFill = Theme.Colors.subtleFill
     /// 领先绿色
     static let themeLeadGreen = Theme.Colors.leadGreen
 }

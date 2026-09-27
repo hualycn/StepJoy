@@ -57,12 +57,42 @@ struct CompanionProgressCalculator {
     }
 
     /// 今日目标步数。
+    ///
+    /// 影子模式下取"用户昨天步数"；昨天取不到、或昨天是 0 步时，回退到该伙伴性格的默认强度。
+    /// 为什么把 0 也当无数据：周数据兜底是 `DailyStepRecord(steps: 0)`（取数失败时的占位），
+    /// 若把 0 当成真实步数，伙伴当天会原地不动，看起来像"卡住了"。
     func todayTargetSteps(for companion: Companion, userYesterdaySteps: Int? = nil) -> Int {
         switch companion.mode {
         case .fixed:
             return companion.dailySteps
         case .shadow:
-            return userYesterdaySteps ?? companion.personality.defaultDailySteps
+            guard let steps = userYesterdaySteps, steps > 0 else {
+                return companion.personality.defaultDailySteps
+            }
+            return steps
+        }
+    }
+
+    /// 指定自然日应计入的整日步数（跨天补齐用）。
+    ///
+    /// 与当天展示口径保持一致：`currentDistance` 在时间点 t 用的是"昨天(t)"的步数，
+    /// 因此补齐第 D 天时应取用户在 D 的前一天走的步数；取不到时回退默认强度。
+    /// - Parameter userStepsForDay: 查某一天用户实际步数的闭包；nil 或查不到时返回 nil。
+    func fullDayTargetSteps(
+        for companion: Companion,
+        day: Date,
+        userStepsForDay: ((Date) -> Int?)? = nil
+    ) -> Int {
+        switch companion.mode {
+        case .fixed:
+            return companion.dailySteps
+        case .shadow:
+            let calendar = Calendar.current
+            let sourceDay = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+            guard let steps = userStepsForDay?(sourceDay), steps > 0 else {
+                return companion.personality.defaultDailySteps
+            }
+            return steps
         }
     }
 

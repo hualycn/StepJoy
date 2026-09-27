@@ -2,11 +2,11 @@
 //  CompanionPickerSheet.swift
 //  StepJoy
 //
-//  职责：伙伴选择页（选择伙伴类型 + 行进模式 + 强度）。
+//  职责：伙伴选择页（选择伙伴形象 + 性格 + 行进模式 + 强度）。
 //       强度提供 4 档预设 + 自定义输入（任意 500–60000 步/天）。
 //       同时承担"更换/调整伙伴"：传入 initial 时回填当前配置，按钮文案改为保存。
-//  版式：整页按"一屏放得下"来压缩——区块间距 16、卡片内边距 10，伙伴形象与行进模式都改成并排卡片；
-//      确认按钮紧随内容（不吸底），内容变矮后按钮自然上移，不会顶到 home 指示条。
+//  版式：区块间距 16、卡片内边距 10，形象/性格/模式都改成并排卡片；
+//      确认按钮紧随内容（不吸底），内容高度变化时按钮自然跟随，不会顶到 home 指示条。
 //  依赖：Companion（含强度预设/区间）、CompanionType、CompanionPersonality、CompanionMode。
 //  被谁使用：首次引导、设置页、伙伴 Tab 空状态。
 //
@@ -20,6 +20,7 @@ struct CompanionPickerSheet: View {
     let onCancel: () -> Void
 
     @State private var selectedType: CompanionType
+    @State private var selectedPersonality: CompanionPersonality
     @State private var selectedMode: CompanionMode
     @State private var selectedSteps: Int
     @State private var showShadowHint = false
@@ -42,6 +43,7 @@ struct CompanionPickerSheet: View {
         self.onSelect = onSelect
         self.onCancel = onCancel
         _selectedType = State(initialValue: initial?.type ?? .fox)
+        _selectedPersonality = State(initialValue: initial?.personality ?? .energetic)
         _selectedMode = State(initialValue: initial?.mode ?? .fixed)
         _selectedSteps = State(initialValue: initial?.dailySteps ?? 6000)
     }
@@ -52,6 +54,7 @@ struct CompanionPickerSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     typeSection
+                    personalitySection
                     modeSection
                     if selectedMode == .fixed { intensitySection }
                     confirmButton
@@ -108,8 +111,38 @@ struct CompanionPickerSheet: View {
             HStack(spacing: 10) {
                 ForEach(CompanionType.allCases, id: \.self) { type in
                     CompanionTypeCard(type: type, isSelected: selectedType == type) {
-                        selectedType = type
-                        selectedSteps = type == .fox ? 6000 : 3000
+                        select(type)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 切换形象：性格与强度只在"用户没动过"时才跟着换新形象的默认值。
+    /// 用户手动选过的性格、设过的强度（尤其自定义值）都必须保留——
+    /// 此前强度做了保护、性格却没有，用户选好"温和沉稳"后换个形象就被悄悄改回去。
+    private func select(_ type: CompanionType) {
+        guard type != selectedType else { return }
+        let wasDefaultIntensity = selectedSteps == selectedType.defaultDailySteps
+        let wasDefaultPersonality = selectedPersonality == selectedType.defaultPersonality
+        selectedType = type
+        if wasDefaultPersonality {
+            selectedPersonality = type.defaultPersonality
+        }
+        if wasDefaultIntensity {
+            selectedSteps = type.defaultDailySteps
+        }
+    }
+
+    /// 性格：影响伙伴台词语气，以及影子模式下没有昨日数据时的默认强度。
+    /// 此前它由形象硬绑定、界面上却当成配置展示（"活泼好胜 · 固定节奏"），用户看得见却改不了。
+    private var personalitySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("性格")
+            HStack(spacing: 10) {
+                ForEach(CompanionPersonality.allCases, id: \.self) { personality in
+                    PersonalityCard(personality: personality, isSelected: selectedPersonality == personality) {
+                        selectedPersonality = personality
                     }
                 }
             }
@@ -169,7 +202,7 @@ struct CompanionPickerSheet: View {
             let companion = Companion(
                 name: selectedType.displayName,
                 type: selectedType,
-                personality: selectedType == .fox ? .energetic : .gentle,
+                personality: selectedPersonality,
                 mode: selectedMode,
                 dailySteps: selectedSteps
             )
@@ -180,7 +213,7 @@ struct CompanionPickerSheet: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
-                .background(Color.themeAccentText)
+                .background(Color.themeAccentFill)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
         }
         .padding(.top, 4)
@@ -204,13 +237,14 @@ private struct CompanionTypeCard: View {
                         .font(.themeBody.weight(.semibold))
                         .foregroundStyle(Color.themePrimaryText)
                 }
-                Text(type == .fox ? "活泼好胜" : "温和沉稳")
+                // 性格已可单独选择，形象卡只说明默认强度，避免两处都在讲性格。
+                Text("默认 \(Formatters.steps(type.defaultDailySteps)) 步/天")
                     .font(.themeCaption)
                     .foregroundStyle(Color.themeSecondaryText)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.gray.opacity(0.05))
+            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.small)
                     .stroke(isSelected ? Color.themeAccent : Color.clear, lineWidth: 2)
@@ -219,8 +253,48 @@ private struct CompanionTypeCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            "\(type.displayName)，\(type == .fox ? "活泼好胜" : "温和沉稳")"
+            "\(type.displayName)，默认每日 \(Formatters.steps(type.defaultDailySteps)) 步"
             + (isSelected ? "，已选择" : "")
+        )
+    }
+}
+
+private struct PersonalityCard: View {
+    let personality: CompanionPersonality
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(personality.title)
+                        .font(.themeBody.weight(.semibold))
+                        .foregroundStyle(Color.themePrimaryText)
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.themeAccentText)
+                    }
+                }
+                Text(personality.blurb)
+                    .font(.themeCaption)
+                    .foregroundStyle(Color.themeSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.small)
+                    .stroke(isSelected ? Color.themeAccent : Color.clear, lineWidth: 2)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            "\(personality.title)，\(personality.blurb)" + (isSelected ? "，已选择" : "")
         )
     }
 }
@@ -251,7 +325,7 @@ private struct ModeCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.gray.opacity(0.05))
+            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.small)
                     .stroke(isSelected ? Color.themeAccent : Color.clear, lineWidth: 2)
@@ -279,7 +353,7 @@ private struct StepOptionCard: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.gray.opacity(0.05))
+            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(isSelected ? Color.themeAccent : Color.clear, lineWidth: 2)
@@ -314,7 +388,7 @@ private struct CustomStepCard: View {
                     .foregroundStyle(isSelected ? Color.themeAccentText : Color.themeSecondaryText)
             }
             .padding(10)
-            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.gray.opacity(0.05))
+            .background(isSelected ? Color.themeAccent.opacity(0.1) : Color.themeSubtleFill)
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.small)
                     .stroke(isSelected ? Color.themeAccent : Color.clear, lineWidth: 2)

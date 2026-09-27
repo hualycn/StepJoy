@@ -28,6 +28,17 @@ enum CompanionType: String, Codable, CaseIterable {
         case .bear: return "🐻"
         }
     }
+
+    /// 该形象的默认性格（性格可在选择器里单独调整，这里只作为初始值）。
+    var defaultPersonality: CompanionPersonality {
+        switch self {
+        case .fox: return .energetic
+        case .bear: return .gentle
+        }
+    }
+
+    /// 该形象的默认每日强度。
+    var defaultDailySteps: Int { defaultPersonality.defaultDailySteps }
 }
 
 /// 伙伴性格（影响对话语气和默认强度）。
@@ -46,6 +57,14 @@ enum CompanionPersonality: String, Codable, CaseIterable {
         switch self {
         case .energetic: return 6000
         case .gentle: return 3000
+        }
+    }
+
+    /// 一句话说明（伙伴选择器里展示）。
+    var blurb: String {
+        switch self {
+        case .energetic: return "话多、爱较劲"
+        case .gentle: return "安静、慢慢陪跑"
         }
     }
 }

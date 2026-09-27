@@ -30,6 +30,12 @@ final class AppState {
     /// 用户每日步数目标，默认 6000。
     /// 可选类型：兼容旧版存储的轻量迁移（新增属性不强制非空），nil 视为默认 6000。
     var dailyStepGoal: Int?
+    /// 首次启动引导是否已完成。
+    /// 可选类型：兼容旧版存储的轻量迁移（新增属性不强制非空），nil 视为未完成。
+    /// 之所以要持久化：早先只用一个不落库的 @State 控制引导展示，用户引导中途杀掉 App 后，
+    /// 下次启动会直接进主界面且引导不再出现，此时 currentRoute 仍是 nil，
+    /// 用户可能很久都不选线路（这段时间的步数按设计不计入任何线路）。
+    var hasCompletedOnboarding: Bool?
 
     init(
         id: UUID = UUID(),
@@ -39,7 +45,8 @@ final class AppState {
         stepAnchor: Data? = nil,
         distanceAnchor: Data? = nil,
         currentCompanion: Companion? = nil,
-        dailyStepGoal: Int? = 6000
+        dailyStepGoal: Int? = 6000,
+        hasCompletedOnboarding: Bool? = nil
     ) {
         self.id = id
         self.installDate = installDate
@@ -49,5 +56,6 @@ final class AppState {
         self.distanceAnchor = distanceAnchor
         self.currentCompanion = currentCompanion
         self.dailyStepGoal = dailyStepGoal
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 }

@@ -3,6 +3,8 @@
 //  StepJoy
 //
 //  职责：健康数据快照值类型（步数 + 距离）。
+//       刻意只有这两项：本 App 只申请这两类读取权限，
+//       界面上的卡路里/活动分钟是按步数估算的，不属于健康数据。
 //  依赖：无。
 //  被谁使用：HealthDataProvider 及其实现、MainViewModel。
 //
@@ -12,13 +14,9 @@ import Foundation
 struct HealthSnapshot: Equatable {
     let steps: Int
     let distance: Double
-    let calories: Double
-    let activeMinutes: Int
 
-    init(steps: Int, distance: Double, calories: Double = 0, activeMinutes: Int = 0) {
+    init(steps: Int, distance: Double) {
         self.steps = steps
         self.distance = distance
-        self.calories = calories
-        self.activeMinutes = activeMinutes
     }
 }

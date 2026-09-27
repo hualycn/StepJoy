@@ -46,7 +46,12 @@ final class SwiftDataProgressStore: ProgressStoring {
         existing.distanceAnchor = state.distanceAnchor
         existing.currentCompanion = state.currentCompanion
         existing.dailyStepGoal = state.dailyStepGoal
+        existing.hasCompletedOnboarding = state.hasCompletedOnboarding
         try context.save()
+    }
+
+    func hasState() throws -> Bool {
+        try fetchCurrentState() != nil
     }
 
     /// 全局状态唯一一条记录：取第一条即可，无需把整表取回。
@@ -59,11 +64,8 @@ final class SwiftDataProgressStore: ProgressStoring {
     func loadProgress(for route: Route) throws -> RouteProgress? {
         let routeID = route.id
         let descriptor = FetchDescriptor<RouteProgress>(predicate: #Predicate { $0.route.id == routeID })
-        if let matched = try? context.fetch(descriptor).first {
-            return matched
-        }
-        // 兜底：关系键路径谓词在个别系统版本上可能不稳定，退化为内存过滤（进度记录与线路同量级，成本很低）。
-        return try context.fetch(FetchDescriptor<RouteProgress>()).first { $0.route.id == routeID }
+        // 谓词不稳定时会自动退化为内存过滤（见 ModelContext.firstMatch）。
+        return context.firstMatch(descriptor) { $0.route.id == routeID }
     }
 
     func loadAllProgress() throws -> [UUID: RouteProgress] {
@@ -74,14 +76,7 @@ final class SwiftDataProgressStore: ProgressStoring {
     func saveProgress(_ progress: RouteProgress) throws {
         let routeID = progress.route.id
         let descriptor = FetchDescriptor<RouteProgress>(predicate: #Predicate { $0.route.id == routeID })
-        let matched = try? context.fetch(descriptor).first
-        let existing: RouteProgress?
-        if let matched {
-            existing = matched
-        } else {
-            // 兜底：关系键路径谓词在个别系统版本上可能不稳定，退化为内存过滤。
-            existing = try context.fetch(FetchDescriptor<RouteProgress>()).first { $0.route.id == routeID }
-        }
+        let existing = context.firstMatch(descriptor) { $0.route.id == routeID }
         if let existing {
             existing.totalSteps = progress.totalSteps
             existing.totalDistance = progress.totalDistance

@@ -39,7 +39,7 @@ struct SideMenuListView: View {
                         menuRow(icon: "questionmark.circle", title: "使用帮助", subtitle: "常见问题与使用说明")
                     }
                     Button(action: { onSelectSheet(.feedback) }) {
-                        menuRow(icon: "envelope", title: "反馈与联系", subtitle: "邮件反馈问题或建议")
+                        menuRow(icon: "envelope", title: "反馈与联系", subtitle: "问题与建议的联系方式")
                     }
                     Button(action: { onSelectSheet(.privacy) }) {
                         menuRow(icon: "hand.raised", title: "隐私政策", subtitle: "数据存在哪、怎么用")
@@ -95,7 +95,7 @@ struct SideMenuListView: View {
             Spacer()
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.gray.opacity(0.4))
+                .foregroundStyle(Color.themeTertiaryText)
         }
         .padding(.vertical, 4)
     }

@@ -14,18 +14,18 @@ import SwiftData
 @MainActor
 final class SwiftDataProgressStoreTests: XCTestCase {
 
+    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
+    private var db: TestModelContainer!
+
     private func makeStore() throws -> (SwiftDataProgressStore, ModelContext) {
-        let schema = Schema([
+        db = try TestModelContainer(models: [
             RouteNode.self,
             Route.self,
             RouteSegment.self,
             RouteProgress.self,
             AppState.self,
         ])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        let context = container.mainContext
-        return (SwiftDataProgressStore(context: context), context)
+        return (SwiftDataProgressStore(context: db.context), db.context)
     }
 
     func testLoadStateFirstTimeCreatesOne() throws {

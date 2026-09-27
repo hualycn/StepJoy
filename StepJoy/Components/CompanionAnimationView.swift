@@ -11,24 +11,16 @@
 import SwiftUI
 
 /// 伙伴心情状态。
+/// 只有"开心 / 平静"两态：产品上不因用户走得快而让伙伴沮丧（避免负向激励），
+/// 因此不再保留不可达的 sad 态。
 enum CompanionMood: String {
     case happy
     case neutral
-    case sad
-
-    var title: String {
-        switch self {
-        case .happy: return "开心"
-        case .neutral: return "平静"
-        case .sad: return "沮丧"
-        }
-    }
 
     var emoji: String {
         switch self {
         case .happy: return "😊"
         case .neutral: return "😐"
-        case .sad: return "😢"
         }
     }
 }
@@ -38,13 +30,12 @@ enum CompanionAnimationState {
     case idle       // 待机：轻微呼吸
     case walk       // 行走：上下弹跳
     case happy      // 开心：旋转+放大
-    case sad        // 沮丧：下垂+摇头
     case shocked    // 震惊：放大+抖动
     case celebrate  // 庆祝：弹跳+旋转
 
     var loops: Bool {
         switch self {
-        case .idle, .walk, .happy, .sad: return true
+        case .idle, .walk, .happy: return true
         case .shocked, .celebrate: return false
         }
     }
@@ -67,7 +58,6 @@ struct CompanionAnimationView: View {
         switch mood {
         case .happy: return .happy
         case .neutral: return .idle
-        case .sad: return .sad
         }
     }
 
@@ -96,7 +86,6 @@ struct CompanionAnimationView: View {
         switch mood {
         case .happy: return .green
         case .neutral: return Color.themeAccent
-        case .sad: return .blue
         }
     }
 
@@ -117,8 +106,6 @@ struct CompanionAnimationView: View {
             return .easeInOut(duration: 0.4)
         case .happy:
             return .spring(response: 0.4, dampingFraction: 0.5)
-        case .sad:
-            return .easeInOut(duration: 1.5)
         case .shocked:
             return .interpolatingSpring(stiffness: 300, damping: 8)
         case .celebrate:
@@ -149,12 +136,6 @@ private struct AnimationModifier: ViewModifier {
             content
                 .scaleEffect(animate ? 1.2 : 0.9)
                 .rotationEffect(.degrees(animate ? 10 : -10))
-
-        case .sad:
-            content
-                .offset(y: animate ? 4 : 0)
-                .rotationEffect(.degrees(animate ? -5 : 5))
-                .opacity(animate ? 0.7 : 1.0)
 
         case .shocked:
             content

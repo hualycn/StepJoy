@@ -61,15 +61,18 @@ struct RouteTab: View {
                         Button(action: { showRouteList = true }) {
                             HStack(spacing: 6) {
                                 Text(route.emoji).font(.system(size: 17))
-                                Text(route.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                                // 工具栏按钮的标签同样会被 tint 染色，这里显式取主题次要文字色。
-                                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.themeSecondaryText)
+                                Text(route.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.themeAccentText)
+                                // 工具栏按钮的标签同样会被 tint 染色，这里显式取主题强调色。
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.themeAccentText.opacity(0.7))
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(Color.themeCard)
+                            // 底色用品牌暖橙的浅色：按钮长在白色导航栏上，白色药丸会"糊"进栏里看不出边界；
+                            // 换成浅橙后既和导航栏分层，也与首页「切换」按钮同一种视觉语言。
+                            .background(Color.themeAccent.opacity(0.14))
                             .clipShape(Capsule())
-                            .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
                         }
                     }
                 }
@@ -83,6 +86,7 @@ struct RouteTab: View {
                     onSelectRoute(route)
                     showRouteList = false
                 }
+                .appAppearance()
             }
             // 全屏地图用 sheet：内部已声明 presentationDetents/拖拽指示，
             // 放在 sheet 里才能真正支持下滑关闭，不会出现"只能点完成"的封闭感。
@@ -95,8 +99,13 @@ struct RouteTab: View {
                         coordinates: viewModel.routeCoordinates,
                         nodeDistances: viewModel.routeNodeDistances,
                         nodes: viewModel.displayModel?.nodes ?? [],
-                        virtualPosition: viewModel.virtualPosition
+                        virtualPosition: viewModel.virtualPosition,
+                        companion: companion,
+                        companionPosition: companionPosition,
+                        companionDistance: companionDistance,
+                        companionMood: companionMood
                     )
+                    .appAppearance()
                 }
             }
         }
@@ -137,14 +146,12 @@ struct RouteTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// 预估完成天数：剩余距离 / 最近7天日均距离
+    /// 预估完成天数：剩余距离 / 近 7 天日均距离（口径见 CompletionEstimator）
     private func estimatedDaysText(route: Route) -> String {
-        let remaining = max(route.totalDistance - userDistance, 0)
-        if remaining <= 0 { return "已完成" }
-        // 数据不足时不要给"999+天"这类打击性数字，改为中性说明。
-        guard viewModel.recentAvgDailyDistance > 0 else { return "积累中" }
-        let days = ceil(remaining / viewModel.recentAvgDailyDistance)
-        return days > 365 ? "一年+" : "\(Int(max(days, 1)))天"
+        CompletionEstimator.text(
+            remainingDistance: route.totalDistance - userDistance,
+            averageDailyDistance: viewModel.recentAvgDailyDistance
+        )
     }
 
     private func mapCard(_ route: Route) -> some View {
@@ -170,7 +177,7 @@ struct RouteTab: View {
     private var nodeProgressText: String {
         let nodes = viewModel.displayModel?.nodes ?? []
         guard !nodes.isEmpty else { return "" }
-        let lit = nodes.filter { $0.status == .completed || $0.status == .current }.count
+        let lit = RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userDistance)
         return "已点亮 \(lit)/\(nodes.count) 个节点"
     }
 
@@ -204,7 +211,7 @@ struct RouteTab: View {
                     .foregroundStyle(Color.themeSecondaryText)
 
                 segmentHeader(segment)
-                segmentEndpoints(segment)
+                SegmentEndpoints(segment: segment)
 
                 if !segment.to.nodeDescription.isEmpty {
                     Text(segment.to.nodeDescription)
@@ -214,7 +221,7 @@ struct RouteTab: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                segmentProgressBar(segment)
+                SegmentProgress(segment: segment)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,87 +253,6 @@ struct RouteTab: View {
         }
     }
 
-    /// 两个端点方框：左 = 上一个已到达节点，右 = 下一个目标节点。
-    private func segmentEndpoints(_ segment: SegmentDisplayItem) -> some View {
-        HStack(spacing: 8) {
-            endpointBox(
-                node: segment.from,
-                caption: segment.from.status == .completed ? "已到达" : "起点"
-            )
-
-            Image(systemName: "arrow.right")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.themeAccentText)
-                .accessibilityHidden(true)
-
-            endpointBox(
-                node: segment.to,
-                caption: segment.isFinished ? "已到达" : "目标"
-            )
-        }
-    }
-
-    private func endpointBox(node: NodeDisplayItem, caption: String) -> some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                if !node.emoji.isEmpty {
-                    Text(node.emoji).font(.system(size: 15))
-                }
-                Text(node.name)
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(Color.themePrimaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            Text("\(caption) · \(Formatters.kilometersRounded(node.distanceFromStart)) km")
-                .font(.themeCaption)
-                .foregroundStyle(Color.themeSecondaryText)
-                .monospacedDigit()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 8)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.small)
-                .fill(Color.themeBackground)
-        )
-        .accessibilityElement(children: .combine)
-    }
-
-    /// 段内进度条 + 三段式标注（已走 / 百分比 / 剩余）。
-    private func segmentProgressBar(_ segment: SegmentDisplayItem) -> some View {
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.themeTrack)
-                        .frame(height: 8)
-                    Capsule()
-                        .fill(Color.themeAccent)
-                        .frame(width: geo.size.width * segment.percent / 100, height: 8)
-                }
-            }
-            .frame(height: 8)
-            .accessibilityHidden(true)
-
-            HStack {
-                Text("已走 \(Formatters.distance(segment.covered))")
-                Spacer()
-                Text("剩余 \(Formatters.distance(segment.remaining))")
-            }
-            .overlay {
-                Text("\(Int(segment.percent))%")
-            }
-            .font(.themeCaption)
-            .foregroundStyle(Color.themeSecondaryText)
-            .monospacedDigit()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "本段已走 \(Formatters.distance(segment.covered))，完成 \(Int(segment.percent))%，剩余 \(Formatters.distance(segment.remaining))"
-        )
-    }
-
     private var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: "map").font(.system(size: 48)).foregroundStyle(Color.themeAccent.opacity(0.5))
@@ -335,15 +261,19 @@ struct RouteTab: View {
             Button(action: { showRouteList = true }) {
                 Text("选择线路").font(.themeBody.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 24).padding(.vertical, 10)
-                    .background(Color.themeAccentText).clipShape(Capsule())
+                    .background(Color.themeAccentFill).clipShape(Capsule())
             }
         }
         .frame(maxWidth: .infinity).padding(.vertical, 60)
     }
 }
 
-// MARK: - 线路列表 Sheet
+// MARK: - 线路列表 Sheet（首屏精简版）
 
+/// 线路选择页：可选项实际有 38 个（21 条主线路 + 17 个章节），平铺出来必然要滚很久。
+/// 因此按"先看当前、再看每类前 3 条"组织：顶部固定搜索与难度筛选，
+/// 每个难度分组默认只露 3 条（可展开全部），长线路的章节折叠在它自己那一行里、需要时就地展开。
+/// 选择整条线路与选择某一章是两件事（进度独立累计），因此章节行与父线路行都能单独点选。
 struct RouteListSheet: View {
     let routes: [Route]
     let currentRoute: Route?
@@ -352,76 +282,168 @@ struct RouteListSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    /// 线路库分组：长线路的章节聚合在父线路条目下并按章序排列，不再各占一行与无关线路混排。
-    private var library: RouteLibrary { RouteLibrary(routes: routes) }
+    @State private var query = ""
+    @State private var filter: Filter = .all
+    /// 已展开章节的主线路。
+    @State private var expandedSeries: Set<UUID> = []
+    /// 已点开「查看全部」的难度分组。
+    @State private var expandedSections: Set<RouteDifficulty> = []
 
-    /// 列表行：独立线路 / 长线路父线路 / 章节。
-    private enum Row: Identifiable {
-        case single(Route)
-        case parent(Route, chapters: [Route])
-        case chapter(Route)
+    /// 首屏每个难度分组默认展示的条数。搜索时不限，避免"搜到了却看不见"。
+    private static let compactLimit = 3
 
-        var id: UUID {
+    /// 列表筛选：难度 + 是否走过。
+    private enum Filter: String, CaseIterable, Identifiable {
+        case all
+        case easy
+        case moderate
+        case hard
+        case started
+
+        var id: String { rawValue }
+
+        var title: String {
             switch self {
-            case .single(let route), .parent(let route, _), .chapter(let route):
-                return route.id
+            case .all: return "全部"
+            case .easy: return "轻松"
+            case .moderate: return "适中"
+            case .hard: return "挑战"
+            case .started: return "已走过"
             }
         }
     }
 
-    /// 分区内的行序列：系列展开为"父线路行 + 按章序的章节行"，因此父线路与它的章节永远相邻同序。
-    private func rows(in section: RouteLibrary.Section) -> [Row] {
-        section.items.flatMap { item -> [Row] in
-            guard item.isSeries else { return [.single(item.route)] }
-            return [.parent(item.route, chapters: item.chapters)] + item.chapters.map { Row.chapter($0) }
-        }
+    // MARK: - 数据准备
+
+    /// 线路库分组：长线路的章节聚合在父线路条目下并按章序排列。
+    private var library: RouteLibrary { RouteLibrary(routes: routes) }
+
+    private var allItems: [RouteLibrary.Item] { library.sections.flatMap(\.items) }
+
+    private var summariesByRouteID: [UUID: RouteSummary] {
+        Dictionary(routeSummaries.map { ($0.route.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// 线路完成度百分比（0~100）。
-    /// 注意：RouteSummary.percent 已经是百分比，不要再乘 100，
-    /// 否则会显示成"4800%"这种超过 100% 的值。
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isSearching: Bool { !trimmedQuery.isEmpty }
+
+    private func summary(for route: Route) -> RouteSummary? { summariesByRouteID[route.id] }
+
+    private func doneDistance(_ route: Route) -> Double { summary(for: route)?.doneDistance ?? 0 }
+
+    /// 完成度百分比（0~100）。
+    /// 注意：RouteSummary.percent 已经是百分比，不要再乘 100，否则会显示成"4800%"。
     private func percent(for route: Route) -> Double {
-        let raw = routeSummaries.first(where: { $0.route.id == route.id })?.percent ?? 0
-        return min(max(raw, 0), 100)
+        min(max(summary(for: route)?.percent ?? 0, 0), 100)
     }
 
-    /// 进度条填充比例（0~1）
-    private func progressFraction(for route: Route) -> Double {
-        percent(for: route) / 100
-    }
-
-    /// 该线路是否已走完（用于父线路行上的"已完成 n/m 章"）。
-    private func isFinished(_ route: Route) -> Bool {
-        guard route.totalDistance > 0 else { return false }
-        let done = routeSummaries.first(where: { $0.route.id == route.id })?.doneDistance ?? 0
-        return done >= route.totalDistance
-    }
-
-    /// 节点个数：节点即线路上可点亮的里程碑，选线路时是最直观的"内容量"参考。
-    private func nodeCountText(for route: Route) -> String {
-        "\(route.segments.count) 个节点"
-    }
+    private func progressFraction(for route: Route) -> Double { percent(for: route) / 100 }
 
     private func isCurrent(_ route: Route) -> Bool { currentRoute?.id == route.id }
 
+    /// 条目是否走过：主线路本身有进度，或它的任意章节有进度。
+    private func hasProgress(_ item: RouteLibrary.Item) -> Bool {
+        if doneDistance(item.route) > 0 { return true }
+        return item.chapters.contains { doneDistance($0) > 0 }
+    }
+
+    /// 搜索命中：线路名 / 章节短标题 / 节点名。
+    private func matchesQuery(_ route: Route) -> Bool {
+        guard isSearching else { return true }
+        if route.name.localizedStandardContains(trimmedQuery) { return true }
+        if route.chapterTitle.localizedStandardContains(trimmedQuery) { return true }
+        return route.segments.contains { $0.node.name.localizedStandardContains(trimmedQuery) }
+    }
+
+    private func matches(_ item: RouteLibrary.Item, filter: Filter) -> Bool {
+        switch filter {
+        case .all: return true
+        case .easy: return item.route.difficulty == .easy
+        case .moderate: return item.route.difficulty == .moderate
+        case .hard: return item.route.difficulty == .hard
+        case .started: return hasProgress(item)
+        }
+    }
+
+    private func count(for filter: Filter) -> Int {
+        allItems.filter { matches($0, filter: filter) }.count
+    }
+
+    /// 通过筛选与搜索的条目（未应用"每组 3 条"的收缩）。
+    private func matchedItems(in section: RouteLibrary.Section) -> [RouteLibrary.Item] {
+        section.items.filter { item in
+            guard matches(item, filter: filter) else { return false }
+            guard isSearching else { return true }
+            return matchesQuery(item.route) || item.chapters.contains { matchesQuery($0) }
+        }
+    }
+
+    /// 本分组实际展示的条目：搜索或已点开"查看全部"时全量，否则只取前 3 条。
+    private func visibleItems(in section: RouteLibrary.Section) -> [RouteLibrary.Item] {
+        let matched = matchedItems(in: section)
+        guard !isSearching, !expandedSections.contains(section.difficulty) else { return matched }
+        return Array(matched.prefix(Self.compactLimit))
+    }
+
+    private var visibleItemCount: Int {
+        library.sections.reduce(0) { $0 + visibleItems(in: $1).count }
+    }
+
+    private var hasAnySeries: Bool { allItems.contains { $0.isSeries } }
+
+    /// 系列条目要展示的章节行：搜索时只列命中的章节，否则列全部章节。
+    private func chaptersToShow(_ item: RouteLibrary.Item) -> [Route] {
+        guard isSearching else { return item.chapters }
+        return item.chapters.filter { matchesQuery($0) }
+    }
+
+    private func showsChapters(_ item: RouteLibrary.Item) -> Bool {
+        guard item.isSeries else { return false }
+        if isSearching { return !chaptersToShow(item).isEmpty }
+        return expandedSeries.contains(item.route.id)
+    }
+
+    private func showsMoreButton(in section: RouteLibrary.Section) -> Bool {
+        guard !isSearching else { return false }
+        return matchedItems(in: section).count > visibleItems(in: section).count
+    }
+
+    /// 主线路行的副标题：独立线路给节点数与里程。
+    private func singleMeta(_ route: Route) -> String {
+        "\(route.segments.count) 个节点 · \(Formatters.kilometersRounded(route.totalDistance)) km"
+    }
+
+    /// 长线路行的副标题：整条线路的里程 + 章节规模（有已完成章节时给出进度）。
+    private func seriesMeta(_ item: RouteLibrary.Item) -> String {
+        let total = item.chapters.count
+        let finished = item.chapters.filter { progressFraction(for: $0) >= 1 }.count
+        let scale = finished > 0 ? "已完成 \(finished)/\(total) 章" : "\(total) 章"
+        return "全线 \(Formatters.kilometersRounded(item.route.totalDistance)) km · \(scale)"
+    }
+
+    // MARK: - 页面
+
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(library.sections) { section in
-                    Section {
-                        ForEach(rows(in: section)) { row in
-                            rowView(row)
+            VStack(spacing: 0) {
+                controls
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        currentCard
+                        ForEach(library.sections) { section in
+                            sectionView(section)
                         }
-                    } header: {
-                        sectionHeader(section.difficulty)
-                    } footer: {
-                        if section.containsSeries {
-                            Text("长线路已按行进顺序拆成章节：可整条走，也可以只走其中一章。")
+                        if isSearching && visibleItemCount == 0 {
+                            emptyState
+                        }
+                        if !isSearching && hasAnySeries {
+                            chaptersFootnote
                         }
                     }
+                    .padding(.bottom, 24)
                 }
             }
-            .listStyle(.insetGrouped)
+            .background(Color.themeBackground)
             .navigationTitle("选择线路")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -433,162 +455,363 @@ struct RouteListSheet: View {
         }
     }
 
-    private func sectionHeader(_ difficulty: RouteDifficulty) -> some View {
-        HStack(spacing: 6) {
-            Text(difficulty.symbol)
-            Text(difficulty.title).font(.themeBody.weight(.semibold))
+    /// 顶部固定区：搜索 + 难度筛选。选中态用实色强调底 + 页面底色文字（深浅色模式都够对比度）。
+    private var controls: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.themeTertiaryText)
+                TextField("搜索线路 / 章节 / 节点", text: $query)
+                    .font(.themeFootnote)
+                    .foregroundStyle(Color.themePrimaryText)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if isSearching {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.themeTertiaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除搜索")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 38)
+            .background(Color.themeCard)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.small)
+                    .stroke(Color.themeTrack, lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(Filter.allCases) { option in
+                        let isSelected = filter == option
+                        Button {
+                            filter = option
+                        } label: {
+                            Text("\(option.title) \(count(for: option))")
+                                .font(.themeCaption.weight(.semibold))
+                                .foregroundStyle(isSelected ? Color.themeBackground : Color.themeSecondaryText)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .background(
+                                    Capsule().fill(isSelected ? Color.themeAccentText : Color.themeCard)
+                                )
+                                .overlay(
+                                    Capsule().stroke(isSelected ? .clear : Color.themeTrack, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(option.title)，\(count(for: option)) 条")
+                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
         }
-        .foregroundStyle(Color.themeSecondaryText)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
+    }
+
+    /// 当前线路置顶一行：先回答"我在哪"，再让用户挑别的。
+    @ViewBuilder
+    private var currentCard: some View {
+        if let route = currentRoute, filter == .all, !isSearching {
+            HStack(spacing: 12) {
+                emojiBadge(route.emoji, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(route.name)
+                            .font(.themeBody.weight(.semibold))
+                            .foregroundStyle(Color.themePrimaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text("当前")
+                            .font(.themeCaption.weight(.semibold))
+                            .foregroundStyle(Color.themeAccentText)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.themeAccent.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+                    Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Int(percent(for: route).rounded()))%")
+                        .font(.themeCaption)
+                        .foregroundStyle(Color.themeTertiaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(12)
+            .background(Color.themeCard)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("当前线路 \(route.name)，已走 \(Formatters.kilometersRounded(doneDistance(route))) 公里，共 \(Formatters.kilometersRounded(route.totalDistance)) 公里")
+        }
     }
 
     @ViewBuilder
-    private func rowView(_ row: Row) -> some View {
-        switch row {
-        case .single(let route):
-            routeRow(route)
-        case .parent(let route, let chapters):
-            seriesParentRow(route, chapters: chapters)
-        case .chapter(let route):
-            chapterRow(route)
-        }
-    }
+    private func sectionView(_ section: RouteLibrary.Section) -> some View {
+        let items = visibleItems(in: section)
+        if !items.isEmpty {
+            HStack(spacing: 6) {
+                Text(section.difficulty.symbol)
+                Text(sectionHeaderText(section, items: items))
+                Spacer(minLength: 0)
+            }
+            .font(.themeFootnote)
+            .foregroundStyle(Color.themeSecondaryText)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
 
-    /// 独立线路行（非长线路系列）。
-    private func routeRow(_ route: Route) -> some View {
-        Button(action: { onSelect(route) }) {
-            HStack(spacing: 12) {
-                Text(route.emoji).font(.system(size: 28))
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(route.name).font(.themeSectionTitle).foregroundStyle(.primary)
-                        Spacer()
-                        currentMark(route)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    itemView(item)
+                    if index < items.count - 1 || showsMoreButton(in: section) {
+                        Divider().background(Color.themeTrack)
                     }
-                    Text("\(Formatters.kilometers(route.totalDistance)) km · \(nodeCountText(for: route))")
-                        .font(.themeFootnote)
-                        .foregroundStyle(Color.themeSecondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    progressBar(for: route)
+                }
+                if showsMoreButton(in: section) {
+                    moreButton(section)
                 }
             }
-            .padding(.vertical, 6)
+            .background(Color.themeCard)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
+            .padding(.horizontal, 16)
         }
-        .buttonStyle(.plain)
     }
 
-    /// 长线路父线路行：走的是整条线路，副标题交代章节规模与已完成章数。
-    private func seriesParentRow(_ route: Route, chapters: [Route]) -> some View {
-        let finished = chapters.filter { isFinished($0) }.count
-        // 父线路行给的是"整条线路"的信息：全长 + 节点总数 + 章节规模（有已完成章节时附上进度）。
-        let caption = "全线 \(Formatters.kilometers(route.totalDistance)) km · \(nodeCountText(for: route)) · 共 \(chapters.count) 章"
-            + (finished > 0 ? " · 已完成 \(finished)/\(chapters.count) 章" : "")
+    private func sectionHeaderText(_ section: RouteLibrary.Section, items: [RouteLibrary.Item]) -> String {
+        let chapters = items.reduce(0) { $0 + $1.chapters.count }
+        let base = "\(section.difficulty.title) · \(items.count) 条"
+        return chapters > 0 ? base + " · 含 \(chapters) 章" : base
+    }
 
-        return Button(action: { onSelect(route) }) {
-            HStack(spacing: 12) {
-                Text(route.emoji).font(.system(size: 28))
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(route.name).font(.themeSectionTitle).foregroundStyle(.primary)
-                        Spacer()
-                        currentMark(route)
+    @ViewBuilder
+    private func itemView(_ item: RouteLibrary.Item) -> some View {
+        if item.isSeries {
+            VStack(spacing: 0) {
+                routeRow(item.route, meta: seriesMeta(item))
+                // 搜索时章节直接按命中结果展示，不再需要"展开"这一步。
+                if !isSearching {
+                    chaptersToggle(item)
+                }
+                if showsChapters(item) {
+                    let chapters = chaptersToShow(item)
+                    ForEach(Array(chapters.enumerated()), id: \.element.id) { index, chapter in
+                        if index > 0 {
+                            Divider().background(Color.themeTrack)
+                        }
+                        chapterRow(chapter)
                     }
-                    Text(caption)
-                        .font(.themeFootnote)
-                        .foregroundStyle(Color.themeSecondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    progressBar(for: route)
                 }
             }
-            .padding(.vertical, 6)
+        } else {
+            routeRow(item.route, meta: singleMeta(item.route))
         }
-        .buttonStyle(.plain)
     }
 
-    /// 章节行：用左侧竖轨挂在父线路下，行内只保留章序与短标题，避免重复父线路名。
-    private func chapterRow(_ route: Route) -> some View {
-        Button(action: { onSelect(route) }) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    chapterBadge(route)
-                    Text(route.chapterTitle)
-                        .font(.themeBody.weight(.semibold))
-                        .foregroundStyle(Color.themePrimaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer(minLength: 4)
-                    Text("\(Formatters.kilometers(route.totalDistance)) km · \(nodeCountText(for: route))")
+    /// 线路行：emoji + 名称/信息 + 右侧完成度（百分比 + 细进度条）。走完的行用绿色条区分。
+    private func routeRow(_ route: Route, meta: String) -> some View {
+        Button {
+            onSelect(route)
+        } label: {
+            HStack(spacing: 11) {
+                emojiBadge(route.emoji, size: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(route.name)
+                            .font(.themeBody.weight(.medium))
+                            .foregroundStyle(Color.themePrimaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if isCurrent(route) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.themeAccentText)
+                        }
+                    }
+                    Text(meta)
                         .font(.themeCaption)
-                        .foregroundStyle(Color.themeSecondaryText)
+                        .foregroundStyle(Color.themeTertiaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        // 元信息优先完整显示，挤不下时先压缩左侧标题。
-                        .layoutPriority(1)
-                    currentMark(route)
                 }
-                progressBar(for: route, height: 3)
+                Spacer(minLength: 8)
+                progressColumn(route)
             }
-            .padding(.vertical, 4)
-            .padding(.leading, 14)
-            // 竖轨用 overlay：高度永远等于章节行内容高度，不受动态字体与列表布局影响。
-            .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.themeAccent.opacity(0.3))
-                    .frame(width: 3)
-                    .accessibilityHidden(true)
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(route.seriesName) \(chapterBadgeText(route)) \(route.chapterTitle)，"
-            + "\(Formatters.kilometers(route.totalDistance)) 公里，\(route.segments.count) 个节点，"
-            + "完成 \(Int(percent(for: route).rounded()))%"
+            "\(route.name)，\(meta)，完成 \(Int(percent(for: route).rounded()))%"
+            + (isCurrent(route) ? "，当前线路" : "")
         )
+        .accessibilityAddTraits(isCurrent(route) ? [.isSelected] : [])
     }
 
-    /// 章序徽标（第 1 章 / 第 1/4 章）。
-    private func chapterBadge(_ route: Route) -> some View {
-        Text(chapterBadgeText(route))
-            .font(.themeCaption.weight(.semibold))
+    /// 系列行下方的"展开/收起章节"：章节默认折叠，避免 17 行章节把线路库撑长。
+    private func chaptersToggle(_ item: RouteLibrary.Item) -> some View {
+        let isExpanded = showsChapters(item)
+        return Button {
+            if isExpanded {
+                expandedSeries.remove(item.route.id)
+            } else {
+                expandedSeries.insert(item.route.id)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(isExpanded ? "收起章节" : "展开 \(item.chapters.count) 个章节")
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .font(.themeFootnote)
             .foregroundStyle(Color.themeAccentText)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(Color.themeAccent.opacity(0.12))
-            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            isExpanded
+            ? "收起 \(item.route.name) 的章节"
+            : "展开 \(item.route.name) 的 \(item.chapters.count) 个章节"
+        )
+        .accessibilityAddTraits(isExpanded ? [.isSelected] : [])
+    }
+
+    /// 章节行：左侧竖轨 + 暖色底，表明它挂在上面那条长线路下，且进度独立。
+    private func chapterRow(_ chapter: Route) -> some View {
+        Button {
+            onSelect(chapter)
+        } label: {
+            HStack(spacing: 10) {
+                Text(chapterBadgeText(chapter))
+                    .font(.themeCaption.weight(.semibold))
+                    .foregroundStyle(Color.themeAccentText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.themeAccent.opacity(0.14))
+                    .clipShape(Capsule())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chapter.chapterTitle)
+                        .font(.themeFootnote.weight(.medium))
+                        .foregroundStyle(Color.themePrimaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text("\(Formatters.kilometersRounded(chapter.totalDistance)) km")
+                        .font(.themeCaption)
+                        .foregroundStyle(Color.themeTertiaryText)
+                }
+                Spacer(minLength: 8)
+                progressColumn(chapter)
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .background(Color.themeCardWarm.opacity(0.45))
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(Color.themeAccent.opacity(0.35))
+                    .frame(width: 2)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "\(chapter.seriesName) \(chapterBadgeText(chapter)) \(chapter.chapterTitle)，"
+            + "\(Formatters.kilometersRounded(chapter.totalDistance)) 公里，"
+            + "完成 \(Int(percent(for: chapter).rounded()))%"
+            + (isCurrent(chapter) ? "，当前线路" : "")
+        )
+        .accessibilityAddTraits(isCurrent(chapter) ? [.isSelected] : [])
     }
 
     private func chapterBadgeText(_ route: Route) -> String {
         guard let info = route.chapterInfo else { return "章节" }
-        return "第\(info.index)章"
+        return "第 \(info.index) 章"
     }
 
-    @ViewBuilder
-    private func currentMark(_ route: Route) -> some View {
-        if isCurrent(route) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.themeAccentText)
-        }
-    }
-
-    /// 完成进度条 + 百分比（各行共用同一视觉）。
-    private func progressBar(for route: Route, height: CGFloat = 4) -> some View {
-        HStack(spacing: 6) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: height / 2)
-                        .fill(Color.gray.opacity(0.15))
-                        .frame(height: height)
-                    RoundedRectangle(cornerRadius: height / 2)
-                        .fill(Color.themeAccent)
-                        .frame(width: geo.size.width * progressFraction(for: route), height: height)
-                }
-            }
-            .frame(height: height)
-            Text("\(Int(percent(for: route).rounded()))%")
+    /// 完成度列：百分比 + 细进度条（走完转绿）。
+    private func progressColumn(_ route: Route) -> some View {
+        let percentValue = Int(percent(for: route).rounded())
+        return VStack(alignment: .trailing, spacing: 4) {
+            Text("\(percentValue)%")
                 .font(.themeCaption)
                 .monospacedDigit()
                 .foregroundStyle(Color.themeAccentText)
+            ProgressTrack(
+                progress: progressFraction(for: route),
+                height: 4,
+                fill: percentValue >= 100 ? Color.themeLeadGreen : Color.themeAccent
+            )
+            .frame(width: 56)
         }
+    }
+
+    private func emojiBadge(_ emoji: String, size: CGFloat) -> some View {
+        Text(emoji)
+            .font(.system(size: size * 0.53))
+            .frame(width: size, height: size)
+            .background(Color.themeCardWarm)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.32))
+            .accessibilityHidden(true)
+    }
+
+    private func moreButton(_ section: RouteLibrary.Section) -> some View {
+        let total = matchedItems(in: section).count
+        return Button {
+            expandedSections.insert(section.difficulty)
+        } label: {
+            Text("查看全部 \(total) 条")
+                .font(.themeFootnote)
+                .foregroundStyle(Color.themeAccentText)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("展开\(section.difficulty.title)分组的全部 \(total) 条线路")
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 24))
+                .foregroundStyle(Color.themeTertiaryText)
+            Text("没有符合条件的线路")
+                .font(.themeBody)
+                .foregroundStyle(Color.themeSecondaryText)
+            Text("换个关键词，或把筛选切回「全部」")
+                .font(.themeFootnote)
+                .foregroundStyle(Color.themeTertiaryText)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+
+    private var chaptersFootnote: some View {
+        Text("长线路已按行进顺序拆成章节：可整条走，也可以只走其中一章。章节与整条线路的进度各自独立累计——走章节不会让整条线路的进度增加。")
+            .font(.themeCaption)
+            .foregroundStyle(Color.themeTertiaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
     }
 }

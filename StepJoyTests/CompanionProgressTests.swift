@@ -21,8 +21,11 @@ final class CompanionProgressTests: XCTestCase {
 
     // MARK: - 测试脚手架
 
+    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
+    private var db: TestModelContainer!
+
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([
+        db = try TestModelContainer(models: [
             RouteNode.self,
             Route.self,
             RouteSegment.self,
@@ -32,9 +35,7 @@ final class CompanionProgressTests: XCTestCase {
             OvertakeEvent.self,
             CompanionDiary.self,
         ])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        return container.mainContext
+        return db.context
     }
 
     private func makeCompanion(dailySteps: Int = 6000) -> Companion {
@@ -279,4 +280,5 @@ final class CompanionProgressTests: XCTestCase {
         XCTAssertNil(Companion.normalizedIntensity(from: ""))
         XCTAssertNil(Companion.normalizedIntensity(from: "0"))
     }
+
 }

@@ -16,7 +16,8 @@ final class RouteNode {
     var name: String
     var emoji: String
     var nodeDescription: String
-    /// 节点经纬度（GCJ-02，火星坐标系，与苹果地图/高德底图一致）。可选：部分旧数据或 Mock 数据可能没有坐标。
+    /// 节点经纬度（WGS-84，与 MapKit/苹果地图坐标系一致；中国大陆由 MapKit 自动偏移渲染，不可填高德 GCJ-02）。
+    /// 可选：部分旧数据或 Mock 数据可能没有坐标。
     /// 地图展示与虚拟位置插值依赖这两个字段；未提供坐标时地图卡降级为占位提示。
     var latitude: Double?
     var longitude: Double?

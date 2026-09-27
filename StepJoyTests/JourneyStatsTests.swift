@@ -64,7 +64,8 @@ final class JourneyStatsTests: XCTestCase {
 
         XCTAssertEqual(stats.nodeCount, 5, "章节节点是父线路的子集，不应重复计入")
         XCTAssertEqual(stats.litNodeCount, 1, "未出发时只有起点（里程 0）算已点亮")
-        XCTAssertEqual(stats.routeCount, 2)
+        // 统计口径统一到主线路：章节不计入"走过/走完线路"的分母。
+        XCTAssertEqual(stats.routeCount, 1)
         XCTAssertEqual(stats.startedRouteCount, 0)
         XCTAssertFalse(stats.hasProgress)
     }

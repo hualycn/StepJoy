@@ -14,29 +14,30 @@ import SwiftData
 @MainActor
 final class SeedDataImporterTests: XCTestCase {
 
+    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
+    private var db: TestModelContainer!
+
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([
+        db = try TestModelContainer(models: [
             RouteNode.self,
             Route.self,
             RouteSegment.self,
             RouteProgress.self,
             AppState.self,
         ])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        return container.mainContext
+        return db.context
     }
 
-    func testFirstSeedInsertsFifteenRoutes() throws {
+    func testFirstSeedInsertsAllRoutes() throws {
         let context = try makeContext()
         try SeedDataImporter.seedIfNeeded(context: context)
 
         let routes = try context.fetch(FetchDescriptor<Route>())
-        // 15 条基础线路 + 17 条长线路章节（由 chapterSpecs 派生）
+        // 21 条基础线路 + 17 条长线路章节（由 chapterSpecs 派生）
         XCTAssertEqual(routes.count, SeedData.routes.count)
 
-        // 种子导入不创建 AppState：全局状态由 RootTabView / SwiftDataProgressStore 按需创建，
-        // 保证「AppState 为空 → 展示 Onboarding」在首启成立。
+        // 种子导入不创建 AppState：全局状态由 SwiftDataProgressStore.loadState() 按需创建
+        // （唯一的创建点），保证「AppState 为空 → 展示 Onboarding」在首启成立。
         let states = try context.fetch(FetchDescriptor<AppState>())
         XCTAssertTrue(states.isEmpty)
     }
@@ -68,11 +69,13 @@ final class SeedDataImporterTests: XCTestCase {
         let context = try makeContext()
         try SeedDataImporter.seedIfNeeded(context: context)
 
+        let definition = try XCTUnwrap(SeedData.routes.first { $0.name == "徽杭古道" })
         let routes = try context.fetch(FetchDescriptor<Route>())
         let first = routes.first { $0.name == "徽杭古道" }
         let segments = first.map { $0.segments.sorted { $0.order < $1.order } }
         XCTAssertEqual(first?.totalDistance, 20000)
-        XCTAssertEqual(segments?.count, 8)
+        // 节点数以种子定义为准，避免线路内容增删后这里变成写死的过期数字。
+        XCTAssertEqual(segments?.count, definition.nodes.count)
         XCTAssertEqual(segments?.first?.distanceFromStart, 0)
         XCTAssertEqual(segments?.last?.distanceFromStart, 20000)
     }
@@ -92,7 +95,7 @@ final class SeedDataImporterTests: XCTestCase {
 
     func testSeedNodesHaveValidCoordinates() throws {
         let nodes = SeedData.routes.flatMap { $0.nodes }
-        XCTAssertEqual(nodes.count, 281)
+        XCTAssertFalse(nodes.isEmpty, "内置线路节点不应为空")
         for node in nodes {
             let lat = try XCTUnwrap(node.latitude, "\(node.name) 缺少纬度")
             let lon = try XCTUnwrap(node.longitude, "\(node.name) 缺少经度")

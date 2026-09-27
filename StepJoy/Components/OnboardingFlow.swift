@@ -15,9 +15,10 @@ struct OnboardingFlow: View {
     let routes: [Route]
     /// 由引导页主动触发健康数据授权（内部会请求 HealthKit 授权并同步）。
     let onRequestHealthAuthorization: () async -> Void
-    /// - Parameter didRequestAuthorization: 用户是否在引导里主动走过授权步骤；
-    ///   false 时结束引导不再弹系统授权框，仅在首页展示降级卡片。
-    let onComplete: (Route?, Companion?, Bool) -> Void
+    /// 引导结束：回传用户选择的线路与伙伴（都可能为 nil，表示跳过）。
+    /// 授权请求已在「授权并继续」那一步由 onRequestHealthAuthorization 完成，
+    /// 用户选择"暂不授权"时这里不会再弹系统框，只在首页展示降级卡片。
+    let onComplete: (Route?, Companion?) -> Void
 
     /// 引导步骤。数字即顺序，按钮一律用 `Step.xxx.rawValue` 赋值——
     /// 之前用裸数字时"下一步"写成了当前步自己的编号，点下去等于原地重设，页面看起来毫无反应。
@@ -32,7 +33,6 @@ struct OnboardingFlow: View {
     @State private var selectedRoute: Route?
     @State private var showCompanionPicker = false
     @State private var isRequestingAuthorization = false
-    @State private var didRequestAuthorization = false
 
     private var stepCount: Int { Step.allCases.count }
 
@@ -114,7 +114,7 @@ struct OnboardingFlow: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.themeAccentText)
+                    .background(Color.themeAccentFill)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
             .padding(.horizontal, 40)
@@ -136,7 +136,7 @@ struct OnboardingFlow: View {
             VStack(alignment: .leading, spacing: 10) {
                 authorizationBullet(icon: "figure.walk", text: "只读取「步数」与「步行+跑步距离」")
                 authorizationBullet(icon: "internaldrive", text: "数据只保存在这台设备上，不上传服务器")
-                authorizationBullet(icon: "map", text: "步数会被换算成线路上的行进距离")
+                authorizationBullet(icon: "map", text: "行走距离会映射成线路上的前进里程")
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,7 +148,6 @@ struct OnboardingFlow: View {
 
             Button {
                 isRequestingAuthorization = true
-                didRequestAuthorization = true
                 Task {
                     await onRequestHealthAuthorization()
                     isRequestingAuthorization = false
@@ -163,7 +162,7 @@ struct OnboardingFlow: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Color.themeAccentText)
+                .background(Color.themeAccentFill)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
             .disabled(isRequestingAuthorization)
@@ -264,13 +263,13 @@ struct OnboardingFlow: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.themeAccentText)
+                    .background(Color.themeAccentFill)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
             .padding(.horizontal, 40)
             .padding(.top, 8)
 
-            Button(action: { onComplete(selectedRoute, nil, didRequestAuthorization) }) {
+            Button(action: { onComplete(selectedRoute, nil) }) {
                 Text("暂不选择，直接开始")
                     .font(.themeBody)
                     .foregroundStyle(Color.themeSecondaryText)
@@ -282,10 +281,11 @@ struct OnboardingFlow: View {
             CompanionPickerSheet(
                 onSelect: { companion in
                     showCompanionPicker = false
-                    onComplete(selectedRoute, companion, didRequestAuthorization)
+                    onComplete(selectedRoute, companion)
                 },
                 onCancel: { showCompanionPicker = false }
             )
+            .appAppearance()
         }
     }
 
@@ -309,7 +309,7 @@ struct OnboardingFlow: View {
                 routeCardRow(chapter, isChapter: true, chapterCount: 0)
             }
         }
-        .background(Color.gray.opacity(0.05))
+        .background(Color.themeSubtleFill)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
     }
 

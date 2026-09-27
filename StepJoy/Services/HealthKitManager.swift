@@ -218,32 +218,66 @@ final class HealthKitManager: HealthDataProvider {
         }
     }
 
+    /// 单页拉取上限：长期未打开 App 时可能堆积几万条样本，
+    /// 之前用 `HKObjectQueryNoLimit` 会把它们一次性拉进内存求和，容易造成卡顿/内存峰值。
+    private static let samplePageSize = 1_000
+    /// 分页安全阀：防止锚点异常时无限循环。
+    private static let maxSamplePages = 100
+
     private func anchoredSamples(
         quantityType: HKQuantityType,
         from: Date,
         anchorData: Data?,
         unit: HKUnit
     ) async throws -> (sum: Double, anchor: Data?) {
-        let anchor = Self.decodeAnchor(anchorData)
+        var anchor = Self.decodeAnchor(anchorData)
+        var total = 0.0
+
+        // 分页拉取：每页最多 samplePageSize 条，直到某一页不足一页为止。
+        // 锚点只会前进，因此不会重复计数；首页之后锚点非空，不再叠加时间谓词。
+        for _ in 0..<Self.maxSamplePages {
+            let page = try await fetchSamplePage(
+                quantityType: quantityType,
+                from: from,
+                anchor: anchor,
+                unit: unit
+            )
+            total += page.sum
+            anchor = page.anchor
+            if page.count < Self.samplePageSize { break }
+        }
+
+        return (total, Self.encodeAnchor(anchor))
+    }
+
+    /// 拉取一页锚点样本并求和。
+    private func fetchSamplePage(
+        quantityType: HKQuantityType,
+        from: Date,
+        anchor: HKQueryAnchor?,
+        unit: HKUnit
+    ) async throws -> (sum: Double, anchor: HKQueryAnchor?, count: Int) {
         // 有锚点时不再叠加时间谓词：晚写入但起点早于游标的样本也能被计入，且不会重复计数。
         let predicate: NSPredicate? = anchor == nil
             ? HKQuery.predicateForSamples(withStart: from, end: nil, options: [])
             : nil
 
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(sum: Double, anchor: Data?), Error>) in
+        return try await withCheckedThrowingContinuation { (
+            continuation: CheckedContinuation<(sum: Double, anchor: HKQueryAnchor?, count: Int), Error>
+        ) in
             let query = HKAnchoredObjectQuery(
                 type: quantityType,
                 predicate: predicate,
                 anchor: anchor,
-                limit: HKObjectQueryNoLimit
+                limit: Self.samplePageSize
             ) { _, samples, _, newAnchor, error in
                 if let error {
                     continuation.resume(throwing: Self.mapHealthError(error))
                     return
                 }
-                let sum = (samples as? [HKQuantitySample])?
-                    .reduce(0.0) { $0 + $1.quantity.doubleValue(for: unit) } ?? 0
-                continuation.resume(returning: (sum, Self.encodeAnchor(newAnchor)))
+                let typed = samples as? [HKQuantitySample] ?? []
+                let sum = typed.reduce(0.0) { $0 + $1.quantity.doubleValue(for: unit) }
+                continuation.resume(returning: (sum, newAnchor, typed.count))
             }
             store.execute(query)
         }

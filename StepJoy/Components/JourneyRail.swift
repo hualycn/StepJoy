@@ -2,7 +2,7 @@
 //  JourneyRail.swift
 //  StepJoy
 //
-//  职责：首页主视觉「当前路段」的路径条——把"起点节点 → 下一站节点"这一段路画成一条虚线路径，
+//  职责：首页旅程卡里的路径条——把"起点节点 → 下一站节点"这一段路画成一条虚线路径，
 //       用户与伙伴各占一个标记，两端用节点 emoji 当路牌，下方标注起终点与实际里程。
 //  关键设计：
 //   · 刻度窗口固定为当前路段 [起点里程, 下一站里程]，而不是整条线路：20 km 线路上 559 m 的差距
@@ -78,7 +78,8 @@ struct JourneyRail: View {
                 endFlag(segment.from.emoji, x: inset)
                 endFlag(segment.to.emoji, x: inset + usable)
 
-                if let companionX, let companion {
+                // companionX 只有在启用伙伴时才有值（separatedCompanionX 对 nil 返回 nil）。
+                if let companionX {
                     marker(
                         symbol: "pawprint.fill",
                         fill: Color.themeCompanionMarker,
@@ -90,7 +91,8 @@ struct JourneyRail: View {
 
                 marker(
                     symbol: "person.fill",
-                    fill: Color.themeAccentText,
+                    // 同上：白色图标需要够深的底色。
+                    fill: Color.themeAccentFill,
                     iconColor: .white,
                     size: markerSize,
                     x: userX

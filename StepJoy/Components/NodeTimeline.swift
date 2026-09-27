@@ -8,7 +8,7 @@
 //         已到达 = 主色实心圆点；进行中 = 主色描边圆点 + 主色光晕；未到达 = 灰色圆点。
 //       仅"进行中"节点显示描述，避免信息重复。
 //  依赖：Theme、Formatters、NodeStatus、NodeDisplayItem。
-//  被谁使用：MainScreen。
+//  被谁使用：RouteTab（原 MainScreen）。
 //
 
 import SwiftUI
@@ -38,7 +38,7 @@ private struct NodeRow: View {
             VStack(spacing: 0) {
                 dot
                 if !isLast {
-                    Theme.Colors.track
+                    Color.themeTrack
                         .frame(width: 2)
                         .frame(minHeight: 16)
                 }
@@ -54,13 +54,13 @@ private struct NodeRow: View {
                     Text("\(Formatters.kilometersRounded(item.distanceFromStart)) km")
                         .font(.system(size: 14, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .foregroundStyle(Color.themeSecondaryText)
                 }
 
                 if item.status == .current, !item.nodeDescription.isEmpty {
                     Text(item.nodeDescription)
                         .font(.system(size: 15))
-                        .foregroundStyle(Theme.Colors.ink.opacity(0.6))
+                        .foregroundStyle(Color.themePrimaryText.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
@@ -76,7 +76,7 @@ private struct NodeRow: View {
             if item.status == .current {
                 // 进行中：主色光晕
                 Circle()
-                    .fill(Theme.Colors.accent.opacity(0.16))
+                    .fill(Color.themeAccent.opacity(0.16))
                     .frame(width: 22, height: 22)
             }
             Circle()
@@ -84,7 +84,7 @@ private struct NodeRow: View {
                 .frame(width: 12, height: 12)
                 .overlay(
                     Circle()
-                        .stroke(item.status == .current ? Theme.Colors.accent : .clear, lineWidth: 2)
+                        .stroke(item.status == .current ? Color.themeAccent : .clear, lineWidth: 2)
                 )
         }
         .frame(width: 22, height: 22)
@@ -92,17 +92,17 @@ private struct NodeRow: View {
 
     private var dotFill: Color {
         switch item.status {
-        case .completed: Theme.Colors.accent
-        case .current: Theme.Colors.panel
-        case .upcoming, .finish: Theme.Colors.track
+        case .completed: Color.themeAccent
+        case .current: Color.themeCard
+        case .upcoming, .finish: Color.themeTrack
         }
     }
 
     private var nameColor: Color {
         switch item.status {
-        case .current: Theme.Colors.accent
-        case .completed, .finish: Theme.Colors.inkSoft
-        case .upcoming: Theme.Colors.ink.opacity(0.7)
+        case .current: Color.themeAccent
+        case .completed, .finish: Color.themeSecondaryText
+        case .upcoming: Color.themePrimaryText.opacity(0.7)
         }
     }
 }

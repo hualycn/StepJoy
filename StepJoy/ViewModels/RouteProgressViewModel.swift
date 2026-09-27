@@ -53,6 +53,10 @@ struct SegmentDisplayItem {
     let from: NodeDisplayItem
     /// 下一个目标节点（本段终点）
     let to: NodeDisplayItem
+    /// 本段起点在整条线路中的节点序号（0 起）
+    let fromIndex: Int
+    /// 本段终点在整条线路中的节点序号（0 起）
+    let toIndex: Int
     /// 本段总长（米）
     let segmentLength: Double
     /// 本段已走（米）
@@ -98,6 +102,8 @@ enum RouteDisplayBuilder {
         return SegmentDisplayItem(
             from: from,
             to: to,
+            fromIndex: fromIndex,
+            toIndex: toIndex,
             segmentLength: segmentLength,
             covered: min(max(doneDistance - from.distanceFromStart, 0), segmentLength),
             percent: percent,
@@ -147,6 +153,32 @@ enum RouteDisplayBuilder {
         return result
     }
 
+    /// 已点亮节点数：**里程已经走过**的节点才算点亮（含起点、含走完的终点）。
+    ///
+    /// 首页「已点亮节点」、线路页地图标题、「我的旅程」三处共用这一份口径。
+    /// 这里刻意不用「节点状态」判断：终点位是独立的 `.finish` 展示态（🏁），
+    /// 若按"completed/current"计数，走完全程反而会显示「已点亮 8/9」；
+    /// 而正在前往的"当前目标"也不该提前占一个已点亮名额。
+    static func litNodeCount(_ nodes: [NodeDisplayItem], doneDistance: Double) -> Int {
+        litNodes(nodes, doneDistance: doneDistance).count
+    }
+
+    /// 已点亮节点列表（口径见 litNodeCount）。
+    /// 「我的旅程」需要按节点 id 跨线路去重，所以这里同时暴露列表版本，避免再写一遍判断条件。
+    static func litNodes(_ nodes: [NodeDisplayItem], doneDistance: Double) -> [NodeDisplayItem] {
+        nodes.filter { $0.distanceFromStart <= doneDistance }
+    }
+
+    /// 伙伴是否正好停在与某个线路节点相同的里程上（默认 120 m 内视为重叠）。
+    /// 地图上两者都锚在同一个坐标，重叠时伙伴标记会把节点旗号完全压住（看起来像"标记乱了"）。
+    static func overlapsNodeMarker(
+        distance: Double,
+        nodeDistances: [Double],
+        tolerance: Double = 120
+    ) -> Bool {
+        nodeDistances.contains { abs($0 - distance) <= tolerance }
+    }
+
     /// 节点状态规则（与主界面保持一致）：
     /// 未开始时仅起点进行中；否则下一节点进行中、已越过的完成、终点未达为终点态、其余未达到。
     static func status(
@@ -160,7 +192,10 @@ enum RouteDisplayBuilder {
             return index == 0 ? .current : .upcoming
         }
         if nextIndex == index { return .current }
-        if distanceFromStart < doneDistance { return .completed }
+        // 里程正好落在节点上（doneDistance == 该节点里程）同样算已到达：
+        // 此前用严格小于，会把"刚好走到节点"显示成未到达。
+        // 终点位保留 .finish（终点标记与"全线走完"的视觉都由它驱动），因此排除最后一个节点。
+        if distanceFromStart <= doneDistance, index != count - 1 { return .completed }
         if index == count - 1 { return .finish }
         return .upcoming
     }
