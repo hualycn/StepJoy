@@ -484,6 +484,7 @@ struct RootTabView: View {
                 // 下拉刷新：连同近 7 天历史一起重取（跨天滚动之外的强制刷新）
                 onRefresh: { await refreshAll() },
                 authorizationDenied: viewModel.authorizationDenied,
+                todayDataFresh: viewModel.hasFreshTodayData,
                 isLoading: viewModel.isLoading,
                 lastSyncAt: viewModel.lastSyncAt,
                 errorMessage: viewModel.errorMessage,
@@ -712,6 +713,12 @@ struct RootTabView: View {
                     yesterdaySteps: yesterdaySteps
                 )
             }
+        }
+        // 自然日切换：App 整夜留在前台时没有任何事件会触发同步，
+        // 昨日残留就会一直挂在"今日步数"上。这里在跨天瞬间复位并重取一次
+        //（回前台路径由上面的 willEnterForeground 覆盖）。
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            Task { await refreshAll() }
         }
         // 组件与说明页的深链（stepjoy://…）：点桌面组件、锁屏组件都会走到这里。
         .onOpenURL { url in

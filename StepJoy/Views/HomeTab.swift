@@ -39,6 +39,10 @@ struct HomeTab: View {
     let onRefresh: () async -> Void
     /// 健康数据未授权（被拒或不可用）时展示降级提示卡片
     let authorizationDenied: Bool
+    /// 今日数据是否已经读到（当日读取成功过）。
+    /// false 时今日卡显示占位与提示：既可能是"今天还没走"，也可能是"健康数据还没更新"，
+    /// 直接显示 0 会把前者当成事实，显示昨天的数字更是错的。
+    let todayDataFresh: Bool
     /// 首次加载中（健康数据尚未返回）：展示占位而不是直接显示 0
     let isLoading: Bool
     /// 最近一次成功同步时间（nil 表示尚未同步）
@@ -617,7 +621,7 @@ struct HomeTab: View {
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(isLoading ? "—" : Formatters.steps(todaySteps))
+                Text(displayTodaySteps)
                     .font(.themeMetricLarge)
                     .foregroundStyle(Color.themePrimaryText)
                     .monospacedDigit()
@@ -671,14 +675,21 @@ struct HomeTab: View {
 
     /// 目标差值：已完成时改为正向表述，避免出现"还差 0 步"。
     private var goalRemainingValue: String {
-        if isLoading { return "—" }
+        if isLoading || !todayDataFresh { return "—" }
         let remaining = dailyStepGoal - todaySteps
         return remaining > 0 ? "还差 \(Formatters.steps(remaining)) 步" : "已达标 🎉"
+    }
+
+    /// 今日步数：没读到今天的值时给占位，不把 0 或昨天的数字当成事实。
+    private var displayTodaySteps: String {
+        guard !isLoading, todayDataFresh else { return "—" }
+        return Formatters.steps(todaySteps)
     }
 
     /// 次级指标合并成一行，避免与上方数字重复标题。
     private var secondaryMetricsText: String {
         guard !isLoading else { return "正在读取「健康」数据…" }
+        guard todayDataFresh else { return "健康数据还没更新，下拉刷新试试" }
         return "\(Formatters.kilometers(todayDistance)) km · \(displayCalories) kcal · \(displayActiveMinutes) 分钟"
     }
 

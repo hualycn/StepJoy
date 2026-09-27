@@ -51,16 +51,36 @@ final class MainViewModel {
     var isLoading = true
     /// 最近一次成功同步的时间，用于界面上标注"数据更新于 …"。
     var lastSyncAt: Date?
+    /// `todaySteps` / `todayDistance` 当前代表的是哪一天（自然日零点）。
+    ///
+    /// 为什么需要它：这两个值是**内存态**，跨天后只有"当日读取成功"才会被覆盖。
+    /// 之前没有任何日期标记，于是 00:05 打开 App 时，卡片标题写着"今日步数"、
+    /// 数字却还是昨天的（App 整夜留在前台、回前台那次同步被在途同步挡掉、或今日查询失败时都会这样）。
+    /// nil 表示还没成功读到过今天的值（界面应给占位与"数据还没更新"提示，而不是显示旧数字）。
+    private(set) var todayDataDay: Date?
     /// 本次运行是否为首次安装（启动时还没有任何持久化状态）。
     /// 首次安装不自动请求健康授权、也不自动同步：这些交给引导流程在用户看懂产品后再触发。
     private(set) var isFirstLaunch = false
     /// 首启引导是否已完成（来自 AppState.hasCompletedOnboarding）。false 时界面应重新展示引导。
     private(set) var hasCompletedOnboarding = false
 
+    /// 今日数据是否已经读到（当日读取成功过）。
+    ///
+    /// false 时界面不要显示步数/距离的具体数字：既可能是"今天还没走"，
+    /// 也可能是"健康数据还没更新"，而 0 会把前者当成事实陈述。
+    var hasFreshTodayData: Bool {
+        guard let todayDataDay else { return false }
+        return Calendar.current.isDate(todayDataDay, inSameDayAs: .now)
+    }
+
     /// 健康数据变化监听的去抖间隔：步数与距离两个查询会接连回调，合并为一次同步。
     private static let observationDebounce: Duration = .milliseconds(600)
     private var isObserving = false
     private var isSyncing = false
+    /// 在途同步期间又被要求同步：结束后补跑一次（见 `syncFromHealth` 的重入处理）。
+    private var hasPendingSync = false
+    /// 补跑时是否需要强制刷新近 7 天历史（下拉刷新期间被挡掉的那次需要）。
+    private var pendingSyncNeedsWeeklyHistory = false
     private var observedSyncTask: Task<Void, Never>?
     /// 每日数据的「定稿」阈值（天）：日期距今达到该天数后，成功取数即定稿，之后不再重复查询。
     /// 距今不足该天数的日期视为可能还在变化（手表延迟同步），每次同步都重新查 HealthKit 覆盖。
@@ -197,9 +217,28 @@ final class MainViewModel {
     /// （首启引导、「去授权」按钮），见 `requestHealthAuthorization()`。
     func syncFromHealth(refreshWeeklyHistory: Bool = false) async {
         // 重入保护：回前台刷新、手动刷新、监听回调可能同时触发。
-        if isSyncing { return }
+        // 但**不能静默丢弃**：被挡掉的那一次往往正是"回前台"/"下拉刷新"，
+        // 丢掉就表现为"打开 App，今日数据还是昨天的"。这里记下待补跑，等当前同步结束后补一次。
+        if isSyncing {
+            hasPendingSync = true
+            pendingSyncNeedsWeeklyHistory = pendingSyncNeedsWeeklyHistory || refreshWeeklyHistory
+            return
+        }
         isSyncing = true
-        defer { isSyncing = false }
+        var weekly = refreshWeeklyHistory
+        repeat {
+            hasPendingSync = false
+            await performSync(refreshWeeklyHistory: weekly)
+            weekly = pendingSyncNeedsWeeklyHistory
+            pendingSyncNeedsWeeklyHistory = false
+        } while hasPendingSync
+        isSyncing = false
+    }
+
+    /// 同步的实际执行体（重入与补跑调度见 `syncFromHealth`）。
+    private func performSync(refreshWeeklyHistory: Bool) async {
+        // 跨天检查放在最前面：任何同步入口（启动/回前台/下拉/健康数据变化）都会先复位昨日残留。
+        rolloverTodayIfNeeded()
 
         do {
             // 同步目标必须在函数入口锁定：后面要等系统授权、等 HealthKit 查询，
@@ -557,9 +596,10 @@ final class MainViewModel {
     }
 
     private func refreshToday() async {
-        let startOfDay = Calendar.current.startOfDay(for: .now)
+        let now = Date.now
+        let startOfDay = Calendar.current.startOfDay(for: now)
         do {
-            let today = try await healthProvider.fetchTotal(from: startOfDay, to: .now)
+            let today = try await healthProvider.fetchTotal(from: startOfDay, to: now)
             // 今日统计查询成功同样是授权可用的证据：授权一恢复，首页立刻恢复正常态。
             markHealthAuthorizationAvailable()
             todaySteps = today.steps
@@ -567,13 +607,47 @@ final class MainViewModel {
             // 卡路里与活动分钟按步数估算（系数见文件头的 kcalPerStep / stepsPerActiveMinute）。
             todayCalories = Double(todaySteps) * Self.kcalPerStep
             todayActiveMinutes = todaySteps / Self.stepsPerActiveMinute
+            // 读到哪一天就记哪一天：跨天后没读到新数据时，界面据此显示占位而不是旧数字。
+            todayDataDay = startOfDay
         } catch {
+            // 读不到就当作"今天还没有数据"：绝不让上一天的数字继续以"今日"的身份留在界面上。
+            // （今天稍早成功读到过的话保留那次结果，那是今天的数据，不是昨天的。）
+            if !hasFreshTodayData {
+                todaySteps = 0
+                todayDistance = 0
+                todayCalories = 0
+                todayActiveMinutes = 0
+            }
             // 未授权/数据不可用时标记授权状态，供 UI 展示降级卡片，而不是静默显示 0。
             if let healthError = error as? HealthError,
                healthError == .authorizationDenied || healthError == .dataUnavailable {
                 authorizationDenied = true
             }
         }
+    }
+
+    /// 跨天复位：把内存里的"今日"值清零，并让今日数据回到"未读到"状态。
+    ///
+    /// 健康数据什么时候更新是系统的事，界面不能等它：只要 `todayDataDay` 不是今天，
+    /// 现在这两个数字就是昨天的，必须先清掉，否则 00:05 打开 App 会看到
+    /// "今日步数 8,000"（其实是昨天的）。
+    ///
+    /// - Parameter now: 注入当前时间，便于单测锁定跨天行为。
+    /// - Returns: true 表示确实发生了跨天复位。
+    @discardableResult
+    func rolloverTodayIfNeeded(now: Date = .now) -> Bool {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        guard let day = todayDataDay, !calendar.isDate(day, inSameDayAs: today) else { return false }
+
+        todayDataDay = nil
+        todaySteps = 0
+        todayDistance = 0
+        todayCalories = 0
+        todayActiveMinutes = 0
+        // 周数据里若已经有"今天"这根柱子，也要跟着归零（其余由 loadWeeklyData 重排）。
+        updateTodayBarFromLiveValues(now: now)
+        return true
     }
 
     // MARK: - 按天查询用户步数（含"是否读到"）
@@ -676,9 +750,9 @@ final class MainViewModel {
     }
 
     /// 只把「今天」这根柱子更新为最新实时值，不触发任何 HealthKit 查询。
-    private func updateTodayBarFromLiveValues() {
+    private func updateTodayBarFromLiveValues(now: Date = .now) {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
+        let today = calendar.startOfDay(for: now)
         guard let index = weeklyData.firstIndex(where: { calendar.isDate($0.date, inSameDayAs: today) }) else { return }
         // 替换同一天不会打乱升序；今天的柱子始终来自实时值，不写缓存。
         weeklyData[index] = DailyStepRecord(date: today, steps: todaySteps, distance: todayDistance)

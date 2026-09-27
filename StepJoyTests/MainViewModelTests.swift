@@ -139,6 +139,46 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertTrue(vm.authorizationDenied)
     }
 
+    /// 回归：跨天后健康数据还没更新时，不能把昨天的数字当成今天的。
+    ///
+    /// 场景：App 整夜留在前台、或回前台那次同步被在途同步挡掉，于是 00:05 打开时
+    /// "今日步数"显示的还是昨天的 8,000。修复后跨天会立刻复位，并回到"今天还没读到"。
+    func testRolloverClearsYesterdayValuesBeforeNewDayDataArrives() async {
+        let health = MockHealthDataProvider()
+        health.totalSteps = 8_000
+        health.totalDistance = 6_000
+        let vm = makeSUT(health: health)
+        await vm.loadAll()
+        await vm.syncFromHealth()
+        XCTAssertEqual(vm.todaySteps, 8_000)
+        XCTAssertTrue(vm.hasFreshTodayData)
+
+        // 注入"明天"模拟跨天：今日值必须立刻清零，且标记回到"今天还没读到"。
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+        XCTAssertTrue(vm.rolloverTodayIfNeeded(now: tomorrow))
+        XCTAssertEqual(vm.todaySteps, 0, "跨天后不能留着昨天的步数")
+        XCTAssertEqual(vm.todayDistance, 0, accuracy: 0.001)
+        XCTAssertFalse(vm.hasFreshTodayData, "没读到今天的数据时界面应给占位，而不是 0 或昨天的数字")
+    }
+
+    /// 回归：跨天后今天这次读取失败，也不能把昨天的数字放回界面。
+    func testFailedTodayReadAfterRolloverKeepsPlaceholder() async {
+        let health = MockHealthDataProvider()
+        health.totalSteps = 8_000
+        let vm = makeSUT(health: health)
+        await vm.loadAll()
+        await vm.syncFromHealth()
+
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+        vm.rolloverTodayIfNeeded(now: tomorrow)
+        // 健康数据仍未就绪（读取失败）：今日值保持清零 + 未读到状态。
+        health.authorized = false
+        await vm.syncFromHealth()
+
+        XCTAssertEqual(vm.todaySteps, 0)
+        XCTAssertFalse(vm.hasFreshTodayData)
+    }
+
     /// 回归：授权恢复后要能自动复位。
     ///
     /// 场景（真机必现）：首次安装未授权 → 用户按引导去系统设置里打开健康权限 →
