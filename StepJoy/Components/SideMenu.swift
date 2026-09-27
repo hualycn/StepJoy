@@ -126,7 +126,7 @@ struct SideMenuSheetView: View {
 }
 
 /// 内容页通用条目：图标 + 标题 + 说明。
-struct InfoRow: View {
+private struct InfoRow: View {
     let icon: String
     let title: String
     let detail: String
@@ -135,31 +135,31 @@ struct InfoRow: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.themeAccentText)
+                .foregroundStyle(Theme.Colors.accentText)
                 .frame(width: 34, height: 34)
-                .background(Color.themeAccent.opacity(0.1))
+                .background(Theme.Colors.accent.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.themeSectionTitle)
-                    .foregroundStyle(Color.themePrimaryText)
+                    .foregroundStyle(Theme.Colors.ink)
                 Text(detail)
                     .font(.themeBody)
-                    .foregroundStyle(Color.themeSecondaryText)
+                    .foregroundStyle(Theme.Colors.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(3)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Color.themeCard)
+        .background(Theme.Colors.panel)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
     }
 }
 
 /// 内容页通用条目数据。
-struct InfoEntry: Identifiable {
+private struct InfoEntry: Identifiable {
     let id = UUID()
     let icon: String
     let title: String
@@ -186,8 +186,6 @@ private struct HelpContent: View {
                       detail: "只统计安装之后的运动数据，安装之前的健康数据不会计入线路，这样每条线路都是从起点真正开始走。"),
             InfoEntry(icon: "internaldrive", title: "数据会上传吗？",
                       detail: "不会。没有账号、没有后端，所有数据只存在这台设备上；删除 App 即清除全部数据。"),
-            InfoEntry(icon: "ruler", title: "线路是靠步数前进，还是靠距离？",
-                      detail: "靠距离。线路上前进的是「步行+跑步距离」；跑步机、室内走动这类没有记录距离的运动，步数会增加，但线路不会前进。"),
         ]),
         HelpGroup(title: "线路与进度", entries: [
             InfoEntry(icon: "arrow.triangle.swap", title: "换一条线路，原来的进度会带过去吗？",
@@ -203,7 +201,7 @@ private struct HelpContent: View {
             InfoEntry(icon: "pawprint", title: "伙伴的每日强度能改吗？",
                       detail: "可以。伙伴页点「更换」，可选 3k / 6k / 10k / 15k 四档预设，也可以自定义 500–60000 步/天。"),
             InfoEntry(icon: "figure.walk.arrival", title: "影子模式是什么？",
-                      detail: "伙伴每天走你昨天的步数；昨天没有步数数据时（刚开启、或健康数据没读到），会退回按它的默认强度前进，而不是原地不动。建议先用「固定节奏」走一天，了解自己的运动节奏后再开启。"),
+                      detail: "伙伴每天走你昨天的步数。建议先用「固定节奏」走一天，了解自己的运动节奏后再开启。"),
             InfoEntry(icon: "arrow.up.arrow.down", title: "伙伴跑到我前面了怎么办？",
                       detail: "伙伴按每天固定强度推进，你走得少它就会领先。可以调低强度，或在伙伴页的「调整伙伴位置」里让它回到起点、与你平齐。"),
             InfoEntry(icon: "questionmark.circle", title: "怎么换伙伴、换线路？",
@@ -213,7 +211,7 @@ private struct HelpContent: View {
             InfoEntry(icon: "iphone.and.arrow.forward", title: "换手机能带走进度吗？",
                       detail: "当前版本进度只保存在本机，暂不支持导出或迁移，换机会从 0 开始，后续版本会考虑加入导出。"),
             InfoEntry(icon: "envelope", title: "怎么反馈问题或建议？",
-                      detail: "菜单 →「反馈与联系」，那里有我们的联系邮箱，欢迎把遇到的问题和建议发给我们。"),
+                      detail: "菜单 →「反馈与联系」，直接发邮件即可，邮件里会自动带上 App 版本与系统版本。"),
         ]),
     ]
 
@@ -221,7 +219,7 @@ private struct HelpContent: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("走路的数据怎么变成线路进度、伙伴怎么推进、数据存在哪里——常见问题都在这。")
                 .font(.themeBody)
-                .foregroundStyle(Color.themeSecondaryText)
+                .foregroundStyle(Theme.Colors.inkSoft)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -229,7 +227,7 @@ private struct HelpContent: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(group.title)
                         .font(.themeSectionTitle)
-                        .foregroundStyle(Color.themePrimaryText)
+                        .foregroundStyle(Theme.Colors.ink)
                     ForEach(group.entries) { entry in
                         InfoRow(icon: entry.icon, title: entry.title, detail: entry.detail)
                     }
@@ -242,15 +240,34 @@ private struct HelpContent: View {
 // MARK: - 反馈与联系
 
 private struct FeedbackContent: View {
+    @Environment(\.openURL) private var openURL
     @State private var didCopyEmail = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("遇到问题、想加功能，或者只是想聊聊，都欢迎通过邮箱联系我们。")
+            Text("遇到问题、想加功能，或者只是想聊聊，都欢迎直接发邮件。")
                 .font(.themeBody)
-                .foregroundStyle(Color.themeSecondaryText)
+                .foregroundStyle(Theme.Colors.inkSoft)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                if let url = AppInfo.feedbackMailURL {
+                    openURL(url)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "envelope.fill")
+                    Text("发送邮件反馈")
+                }
+                .font(.themeBody.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Color.themeAccentText)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+            }
+            .buttonStyle(.plain)
 
             Button {
                 UIPasteboard.general.string = AppInfo.supportEmail
@@ -261,51 +278,18 @@ private struct FeedbackContent: View {
                     Text(didCopyEmail ? "邮箱已复制" : "复制邮箱地址")
                 }
                 .font(.themeBody.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.themeAccentText)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color.themeAccentFill)
+                .padding(.vertical, 12)
+                .background(Color.themeAccent.opacity(0.12))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
             .buttonStyle(.plain)
 
-            Text("联系邮箱：\(AppInfo.supportEmail)")
+            Text("设备上没有邮件 App 时，可以复制邮箱手动发送：\(AppInfo.supportEmail)")
                 .font(.themeCaption)
-                .foregroundStyle(Color.themeTertiaryText)
+                .foregroundStyle(Theme.Colors.inkFaint)
                 .fixedSize(horizontal: false, vertical: true)
-
-            // 关注入口：优先唤起小红书 App，未安装时回退网页版。
-            Button {
-                ExternalAppLauncher.open(
-                    appURL: AppInfo.xiaohongshuAppURL,
-                    fallbackURL: AppInfo.xiaohongshuWebURL
-                )
-            } label: {
-                HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "heart.text.square")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color.themeAccentText)
-                        .frame(width: 34, height: 34)
-                        .background(Color.themeAccent.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("在小红书关注我们")
-                            .font(.themeSectionTitle)
-                            .foregroundStyle(Color.themePrimaryText)
-                        Text("新线路预告与使用心得都发在这里")
-                            .font(.themeBody)
-                            .foregroundStyle(Color.themeSecondaryText)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.themeTertiaryText)
-                }
-                .padding(14)
-                .background(Color.themeCard)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
-            }
-            .buttonStyle(.plain)
 
             InfoRow(
                 icon: "lightbulb",
@@ -314,8 +298,8 @@ private struct FeedbackContent: View {
             )
             InfoRow(
                 icon: "info.circle",
-                title: "方便我们定位问题",
-                detail: "如果方便，请在邮件里写一下 App 版本（\(AppInfo.version)）与系统版本。"
+                title: "邮件会自动带上",
+                detail: "App 版本与系统版本，便于定位问题；不会包含任何健康数据。"
             )
         }
     }
@@ -339,7 +323,7 @@ private struct FeatureGuideContent: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("「步里」把每天的走路变成一场「云旅行」：走得越多，线路上的位置就越靠前。")
                 .font(.themeBody)
-                .foregroundStyle(Color.themeSecondaryText)
+                .foregroundStyle(Theme.Colors.inkSoft)
                 .lineSpacing(3)
                 .padding(.bottom, 6)
 
@@ -352,8 +336,7 @@ private struct FeatureGuideContent: View {
 
 // MARK: - 数据与隐私
 
-/// 「数据与隐私」内容页：菜单与设置页共用同一份，避免同名页面出现两套不同文案。
-struct PrivacyContent: View {
+private struct PrivacyContent: View {
     private let rows: [InfoEntry] = [
         InfoEntry(icon: "eye", title: "读取范围", detail: "仅读取「步数」与「步行+跑步距离」两类数据，不触碰其他健康信息。"),
         InfoEntry(icon: "internaldrive", title: "本地存储", detail: "线路进度与应用设置仅保存在本机，无账号、无后端。"),
@@ -365,7 +348,7 @@ struct PrivacyContent: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("步里以隐私为底线：单机运行、无账号体系，你的运动数据只属于你自己。")
                 .font(.themeBody)
-                .foregroundStyle(Color.themeSecondaryText)
+                .foregroundStyle(Theme.Colors.inkSoft)
                 .lineSpacing(3)
                 .padding(.bottom, 6)
 
@@ -379,25 +362,25 @@ struct PrivacyContent: View {
                     HStack(alignment: .top, spacing: 14) {
                         Image(systemName: "safari")
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(Color.themeAccentText)
+                            .foregroundStyle(Theme.Colors.accentText)
                             .frame(width: 34, height: 34)
-                            .background(Color.themeAccent.opacity(0.1))
+                            .background(Theme.Colors.accent.opacity(0.1))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("在线隐私政策")
                                 .font(.themeSectionTitle)
-                                .foregroundStyle(Color.themePrimaryText)
+                                .foregroundStyle(Theme.Colors.ink)
                             Text("在浏览器中查看完整条款")
                                 .font(.themeBody)
-                                .foregroundStyle(Color.themeSecondaryText)
+                                .foregroundStyle(Theme.Colors.inkSoft)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.themeTertiaryText)
+                            .foregroundStyle(Theme.Colors.inkFaint)
                     }
                     .padding(14)
-                    .background(Color.themeCard)
+                    .background(Theme.Colors.panel)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
                 }
                 .buttonStyle(.plain)
@@ -413,11 +396,11 @@ private struct AboutContent: View {
         VStack(spacing: 18) {
             ZStack {
                 RoundedRectangle(cornerRadius: 22)
-                    .fill(Color.themeAccent.opacity(0.12))
+                    .fill(Theme.Colors.accent.opacity(0.12))
                     .frame(width: 84, height: 84)
                 Image(systemName: "figure.walk")
                     .font(.system(size: 38, weight: .medium))
-                    .foregroundStyle(Color.themeAccent)
+                    .foregroundStyle(Theme.Colors.accent)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
@@ -426,21 +409,21 @@ private struct AboutContent: View {
                 HStack(spacing: 8) {
                     Text("步里")
                         .font(.title2.weight(.heavy))
-                        .foregroundStyle(Color.themeAccent)
+                        .foregroundStyle(Theme.Colors.accent)
                 }
                 Text("版本 \(AppInfo.version)")
                     .font(.caption)
-                    .foregroundStyle(Color.themeSecondaryText)
+                    .foregroundStyle(Theme.Colors.inkSoft)
             }
             .frame(maxWidth: .infinity)
 
             Text("「步里」是一款把日常行走映射为现实线路「云旅行」的运动可视化应用——走一步，就近一点，让每天的走路都有前进的方向。")
                 .font(.themeBody)
-                .foregroundStyle(Color.themePrimaryText.opacity(0.8))
+                .foregroundStyle(Theme.Colors.ink.opacity(0.8))
                 .lineSpacing(5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .background(Color.themeCard)
+                .background(Theme.Colors.panel)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
 
             InfoRow(
@@ -453,7 +436,7 @@ private struct AboutContent: View {
 
             Text("© 2026 步里")
                 .font(.caption2)
-                .foregroundStyle(Color.themeSecondaryText.opacity(0.7))
+                .foregroundStyle(Theme.Colors.inkSoft.opacity(0.7))
                 .frame(maxWidth: .infinity)
         }
     }
