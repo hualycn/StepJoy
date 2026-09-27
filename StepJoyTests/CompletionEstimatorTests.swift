@@ -59,4 +59,57 @@ final class CompletionEstimatorTests: XCTestCase {
             "一年+"
         )
     }
+
+    // MARK: - 每日距离基准（引导页 / 线路列表的「约 N 天」）
+
+    func testBasisPrefersSevenDayAverage() {
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 5_200, yesterdaySteps: 9_000)
+        XCTAssertEqual(basis.meters, 5_200, accuracy: 0.001)
+        XCTAssertEqual(basis.source, .average7Days)
+        XCTAssertFalse(basis.isFallback)
+    }
+
+    func testBasisFallsBackToYesterdaySteps() {
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 0, yesterdaySteps: 6_000)
+        // 6,000 步 × 0.7 m/步 = 4,200 m，与伙伴推进用的是同一个每步米数。
+        XCTAssertEqual(basis.meters, 4_200, accuracy: 0.001)
+        XCTAssertEqual(basis.source, .yesterdaySteps)
+    }
+
+    func testBasisUsesSixThousandStepsWhenNoData() {
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 0, yesterdaySteps: nil)
+        XCTAssertEqual(basis.meters, 4_200, accuracy: 0.001)
+        XCTAssertEqual(basis.source, .fallback)
+        XCTAssertTrue(basis.isFallback, "兜底值必须能被界面识别出来，文案要写明按 6,000 步/天估算")
+    }
+
+    func testYesterdayZeroStepsFallsBackInsteadOfZeroDistance() {
+        // 读到 0 步是有效数据，但不能当成"每天走 0 km"（会算出无穷天数），应走兜底。
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 0, yesterdaySteps: 0)
+        XCTAssertEqual(basis.source, .fallback)
+    }
+
+    func testCaptionUsesApproximateWording() {
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 4_200, yesterdaySteps: nil)
+        // 9.9 km ÷ 4.2 km/天 = 2.36 → 3 天
+        XCTAssertEqual(CompletionEstimator.caption(remainingDistance: 9_900, basis: basis), "约 3 天")
+        XCTAssertEqual(CompletionEstimator.caption(remainingDistance: 0, basis: basis), "已完成")
+        XCTAssertEqual(
+            CompletionEstimator.caption(
+                remainingDistance: 2_060_000,
+                basis: CompletionEstimator.DailyDistanceBasis(meters: 5_000, source: .average7Days)
+            ),
+            "一年+"
+        )
+    }
+
+    /// 线路列表里的「约 N 天」与线路页统计卡的「N天」必须同源（只差"约"字），避免两处数字打架。
+    func testCaptionAndTextAgreeOnDayCount() {
+        let basis = CompletionEstimator.dailyDistanceBasis(averageDailyDistance: 4_700, yesterdaySteps: nil)
+        XCTAssertEqual(
+            CompletionEstimator.text(remainingDistance: 185_000, averageDailyDistance: basis.meters),
+            "40天"
+        )
+        XCTAssertEqual(CompletionEstimator.caption(remainingDistance: 185_000, basis: basis), "约 40 天")
+    }
 }

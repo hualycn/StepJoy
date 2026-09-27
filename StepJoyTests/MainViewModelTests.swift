@@ -89,6 +89,9 @@ final class MainViewModelTests: XCTestCase {
 
         await vm.loadAll()
 
+        // 首启不读健康数据（等引导结束后统一同步），所以先显式同步一次再断言日均口径。
+        await vm.syncFromHealth()
+
         XCTAssertEqual(vm.recentAvgDailyDistance, 2_000, accuracy: 0.001)
     }
 
@@ -128,9 +131,38 @@ final class MainViewModelTests: XCTestCase {
         health.shouldFailAuthorization = true
         let vm = makeSUT(health: health)
         await vm.loadAll()
+        // 首启不自动请求授权（授权只在引导或首页「去授权」里触发），
+        // 这里模拟用户点了授权并被拒绝，随后同步也应继续失败、标记不被误清。
+        await vm.requestHealthAuthorization()
         await vm.syncFromHealth()
 
         XCTAssertTrue(vm.authorizationDenied)
+    }
+
+    /// 回归：授权恢复后要能自动复位。
+    ///
+    /// 场景（真机必现）：首次安装未授权 → 用户按引导去系统设置里打开健康权限 →
+    /// 回 App 下拉刷新。此前只有点「去授权」才会清 `authorizationDenied`，
+    /// 表现为"数据其实已经读到了，首页却一直挂着「还没读到健康数据」"，
+    /// 且 `userSteps(on:)` 会把今天当成"没读到"，伙伴影子模式一并停摆。
+    func testSuccessfulSyncClearsDeniedFlagAfterAuthorizationRestored() async {
+        let health = MockHealthDataProvider()
+        health.shouldFailAuthorization = true
+        let vm = makeSUT(health: health)
+        await vm.loadAll()
+        await vm.requestHealthAuthorization()
+        XCTAssertTrue(vm.authorizationDenied, "授权被拒时应置位降级标记")
+
+        // 用户在系统设置里打开权限：授权请求不再失败、读取也能拿到数据。
+        health.shouldFailAuthorization = false
+        health.authorized = true
+        health.totalSteps = 800
+        health.incrementSteps = 800
+        await vm.syncFromHealth()
+
+        XCTAssertFalse(vm.authorizationDenied, "同步成功后必须撤掉降级卡")
+        XCTAssertEqual(vm.todaySteps, 800, "今日步数应恢复读取")
+        XCTAssertEqual(vm.userSteps(on: .now), 800, "今日步数不再被当成「没读到」")
     }
 
     func testRequestAuthorizationAgainTriggersDialogWhenUndetermined() async {

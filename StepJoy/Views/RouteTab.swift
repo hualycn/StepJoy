@@ -81,7 +81,9 @@ struct RouteTab: View {
                 RouteListSheet(
                     routes: routes,
                     currentRoute: currentRoute,
-                    routeSummaries: viewModel.routeSummaries
+                    routeSummaries: viewModel.routeSummaries,
+                    averageDailyDistance: viewModel.recentAvgDailyDistance,
+                    yesterdaySteps: viewModel.yesterdaySteps
                 ) { route in
                     onSelectRoute(route)
                     showRouteList = false
@@ -116,7 +118,7 @@ struct RouteTab: View {
     private func statsCards(_ route: Route) -> some View {
         HStack(spacing: 10) {
             statCard(
-                value: "\(Int(viewModel.progressResult.overallPercent))%",
+                value: "\(Formatters.percent(viewModel.overallProgressFraction * 100))%",
                 label: "整体进度",
                 valueColor: Color.themeAccentText
             )
@@ -173,12 +175,14 @@ struct RouteTab: View {
         )
     }
 
-    /// 已点亮节点数（含起点），用于替代重复的"进度详情"卡片。
+    /// 已点亮节点数（**不含起点**，口径见 RouteDisplayBuilder.litNodeTotal），
+    /// 用于替代重复的"进度详情"卡片；节点数据缺失时返回空串，让标题只留线路名。
     private var nodeProgressText: String {
         let nodes = viewModel.displayModel?.nodes ?? []
-        guard !nodes.isEmpty else { return "" }
+        let total = RouteDisplayBuilder.litNodeTotal(nodes)
+        guard total > 0 else { return "" }
         let lit = RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userDistance)
-        return "已点亮 \(lit)/\(nodes.count) 个节点"
+        return "已点亮 \(lit)/\(total) 个节点"
     }
 
     private var nodeTimelineCard: some View {
@@ -278,6 +282,10 @@ struct RouteListSheet: View {
     let routes: [Route]
     let currentRoute: Route?
     let routeSummaries: [RouteSummary]
+    /// 近 7 天日均行进距离（米）：列表里「约 N 天」的估算基准，0 表示还没有可用数据。
+    let averageDailyDistance: Double
+    /// 用户昨天步数：没有日均距离时的次优估算来源（nil = 没读到记录）。
+    let yesterdaySteps: Int?
     let onSelect: (Route) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -330,6 +338,25 @@ struct RouteListSheet: View {
     private func summary(for route: Route) -> RouteSummary? { summariesByRouteID[route.id] }
 
     private func doneDistance(_ route: Route) -> Double { summary(for: route)?.doneDistance ?? 0 }
+
+    // MARK: - 预计天数（「约 N 天」）
+
+    /// 估算基准：近 7 天日均距离 → 昨日步数 → 6,000 步/天（口径见 CompletionEstimator）。
+    private var dailyDistanceBasis: CompletionEstimator.DailyDistanceBasis {
+        CompletionEstimator.dailyDistanceBasis(
+            averageDailyDistance: averageDailyDistance,
+            yesterdaySteps: yesterdaySteps
+        )
+    }
+
+    /// 线路行尾部的「 · 约 N 天」：走完的线路与无法估算时不追加，避免出现悬空分隔符。
+    private func estimateSuffix(_ route: Route) -> String {
+        let remaining = route.totalDistance - doneDistance(route)
+        guard remaining > 0,
+              let caption = CompletionEstimator.caption(remainingDistance: remaining, basis: dailyDistanceBasis)
+        else { return "" }
+        return " · \(caption)"
+    }
 
     /// 完成度百分比（0~100）。
     /// 注意：RouteSummary.percent 已经是百分比，不要再乘 100，否则会显示成"4800%"。
@@ -408,17 +435,19 @@ struct RouteListSheet: View {
         return matchedItems(in: section).count > visibleItems(in: section).count
     }
 
-    /// 主线路行的副标题：独立线路给节点数与里程。
+    /// 主线路行的副标题：独立线路给可点亮节点数、里程与预计天数。
+    /// 节点数用 `litNodeTotal`（不含起点），与首页／线路页「已点亮 n/m」的分母保持一致。
     private func singleMeta(_ route: Route) -> String {
-        "\(route.segments.count) 个节点 · \(Formatters.kilometersRounded(route.totalDistance)) km"
+        let nodeTotal = RouteDisplayBuilder.litNodeTotal(nodeCount: route.segments.count)
+        return "\(nodeTotal) 个节点 · \(Formatters.kilometersRounded(route.totalDistance)) km\(estimateSuffix(route))"
     }
 
-    /// 长线路行的副标题：整条线路的里程 + 章节规模（有已完成章节时给出进度）。
+    /// 长线路行的副标题：整条线路的里程 + 章节规模（有已完成章节时给出进度）+ 预计天数。
     private func seriesMeta(_ item: RouteLibrary.Item) -> String {
         let total = item.chapters.count
         let finished = item.chapters.filter { progressFraction(for: $0) >= 1 }.count
         let scale = finished > 0 ? "已完成 \(finished)/\(total) 章" : "\(total) 章"
-        return "全线 \(Formatters.kilometersRounded(item.route.totalDistance)) km · \(scale)"
+        return "全线 \(Formatters.kilometersRounded(item.route.totalDistance)) km · \(scale)\(estimateSuffix(item.route))"
     }
 
     // MARK: - 页面
@@ -541,7 +570,7 @@ struct RouteListSheet: View {
                             .background(Color.themeAccent.opacity(0.14))
                             .clipShape(Capsule())
                     }
-                    Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Int(percent(for: route).rounded()))%")
+                    Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Formatters.percent(percent(for: route)))%")
                         .font(.themeCaption)
                         .foregroundStyle(Color.themeTertiaryText)
                         .lineLimit(1)
@@ -657,7 +686,7 @@ struct RouteListSheet: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(route.name)，\(meta)，完成 \(Int(percent(for: route).rounded()))%"
+            "\(route.name)，\(meta)，完成 \(Formatters.percent(percent(for: route)))%"
             + (isCurrent(route) ? "，当前线路" : "")
         )
         .accessibilityAddTraits(isCurrent(route) ? [.isSelected] : [])
@@ -712,7 +741,7 @@ struct RouteListSheet: View {
                         .foregroundStyle(Color.themePrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Text("\(Formatters.kilometersRounded(chapter.totalDistance)) km")
+                    Text("\(Formatters.kilometersRounded(chapter.totalDistance)) km\(estimateSuffix(chapter))")
                         .font(.themeCaption)
                         .foregroundStyle(Color.themeTertiaryText)
                 }
@@ -737,7 +766,7 @@ struct RouteListSheet: View {
         .accessibilityLabel(
             "\(chapter.seriesName) \(chapterBadgeText(chapter)) \(chapter.chapterTitle)，"
             + "\(Formatters.kilometersRounded(chapter.totalDistance)) 公里，"
-            + "完成 \(Int(percent(for: chapter).rounded()))%"
+            + "完成 \(Formatters.percent(percent(for: chapter)))%"
             + (isCurrent(chapter) ? "，当前线路" : "")
         )
         .accessibilityAddTraits(isCurrent(chapter) ? [.isSelected] : [])
@@ -750,7 +779,7 @@ struct RouteListSheet: View {
 
     /// 完成度列：百分比 + 细进度条（走完转绿）。
     private func progressColumn(_ route: Route) -> some View {
-        let percentValue = Int(percent(for: route).rounded())
+        let percentValue = Formatters.percent(percent(for: route))
         return VStack(alignment: .trailing, spacing: 4) {
             Text("\(percentValue)%")
                 .font(.themeCaption)

@@ -2,7 +2,7 @@
 //  JourneyStatsTests.swift
 //  StepJoyTests
 //
-//  职责：验证「我的旅程」汇总口径：章节节点不重复计数、起点默认点亮、累计值与线路计数正确。
+//  职责：验证「我的旅程」汇总口径：章节节点不重复计数、起点不计入点亮、累计值与线路计数正确。
 //  依赖：JourneyStats、Route / RouteNode / RouteSegment、RouteSummary。
 //  被谁使用：单元测试。
 //
@@ -62,8 +62,9 @@ final class JourneyStatsTests: XCTestCase {
             summaries: [summary(parent, doneKilometers: 0, steps: 0), summary(chapter, doneKilometers: 0, steps: 0)]
         )
 
-        XCTAssertEqual(stats.nodeCount, 5, "章节节点是父线路的子集，不应重复计入")
-        XCTAssertEqual(stats.litNodeCount, 1, "未出发时只有起点（里程 0）算已点亮")
+        // 分母同样不含起点：父线路 5 个节点（0/10/20/30/40）里可点亮的是 4 个。
+        XCTAssertEqual(stats.nodeCount, 4, "章节节点是父线路的子集，不应重复计入；起点不计入分母")
+        XCTAssertEqual(stats.litNodeCount, 0, "起点是出发位置，未出发时没有任何节点算已点亮")
         // 统计口径统一到主线路：章节不计入"走过/走完线路"的分母。
         XCTAssertEqual(stats.routeCount, 1)
         XCTAssertEqual(stats.startedRouteCount, 0)
@@ -99,9 +100,10 @@ final class JourneyStatsTests: XCTestCase {
         XCTAssertEqual(stats.totalSteps, 55_000)
         XCTAssertEqual(stats.startedRouteCount, 2)
         XCTAssertEqual(stats.finishedRouteCount, 1, "只有短线路走完")
-        // 长线路走到 25km：0/10/20 三个节点点亮（30/40 未到）；短线路走完：0/10/20 三个节点点亮。
-        XCTAssertEqual(stats.litNodeCount, 6)
-        XCTAssertEqual(stats.nodeCount, 8)
+        // 起点（里程 0）不计入点亮：长线路走到 25km 点亮 10/20 两个节点（30/40 未到）；
+        // 短线路走完点亮 10/20 两个节点，合计 4/6（分母同样不含起点）。
+        XCTAssertEqual(stats.litNodeCount, 4)
+        XCTAssertEqual(stats.nodeCount, 6)
         XCTAssertEqual(stats.leadingRoute?.route.name, "短线路", "完成度最高的是走完的短线路")
     }
 }

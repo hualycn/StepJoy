@@ -164,11 +164,13 @@ struct HomeTab: View {
     }
 
     /// 健康数据不可用时的降级卡片：给出明确的授权入口，避免首页静默显示 0。
+    /// 系统弹窗只会在"从未回应过"时出现；用户一旦拒绝过，系统不再弹窗，
+    /// 必须在卡片里写清手动开启的路径，否则点「去授权」只会落到没有健康开关的 App 设置页。
     private var authorizationCard: some View {
         infoCard(
             icon: "heart.text.square",
             title: "还没读到健康数据",
-            message: "步数与距离来自「健康」App，授权后即可看到今日进度。",
+            message: "步数与距离来自「健康」App。若系统没再弹窗，请到 设置 → 隐私与安全性 → 健康 → 步里，打开「步数」与「步行 + 跑步距离」，再回到首页下拉刷新。",
             actionTitle: "去授权",
             action: onRequestAuthorization
         )
@@ -394,7 +396,7 @@ struct HomeTab: View {
                 }
 
                 VStack(spacing: 0) {
-                    Text("\(Int((routeProgress * 100).rounded()))%")
+                    Text("\(Formatters.percent(routeProgress * 100))%")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(Color.themeAccentText)
                         .monospacedDigit()
@@ -406,8 +408,8 @@ struct HomeTab: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 companion == nil
-                ? "本线路你已完成 \(Int((routeProgress * 100).rounded()))%"
-                : "本线路你已完成 \(Int((routeProgress * 100).rounded()))%，\(companionNameText)已完成 \(Int((companionProgress * 100).rounded()))%"
+                ? "本线路你已完成 \(Formatters.percent(routeProgress * 100))%"
+                : "本线路你已完成 \(Formatters.percent(routeProgress * 100))%，\(companionNameText)已完成 \(Formatters.percent(companionProgress * 100))%"
             )
 
             // 图例：把两环颜色与"谁"对应起来，否则两圈颜色接近时读不出归属。
@@ -466,10 +468,11 @@ struct HomeTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// 本线路完成度（0~1）。
+    /// 本线路完成度（0~1）。口径与线路页「整体进度」卡、桌面组件一致：
+    /// 分母统一走线路总长（见 Route.overallProgressFraction），取整统一四舍五入。
     private var routeProgress: Double {
-        guard let route, route.totalDistance > 0 else { return 0 }
-        return min(max(userTotalDistance / route.totalDistance, 0), 1)
+        guard let route else { return 0 }
+        return route.overallProgressFraction(doneDistance: userTotalDistance)
     }
 
     /// 伙伴在本线路的完成度（0~1），用于圆环内环。
@@ -484,10 +487,14 @@ struct HomeTab: View {
         return max(route.totalDistance - userTotalDistance, 0)
     }
 
-    /// 已点亮节点数（里程已走过，含起点与走完的终点），与线路页、我的旅程口径一致。
+    /// 已点亮节点数（里程已走过，**不含起点**，含走完的终点），与线路页、我的旅程、桌面组件口径一致。
+    ///
+    /// 分母同样是「不含起点」的可点亮节点数——起点是出发位置，不算走出来的成果；
+    /// 线路节点不足两个时没有可点亮的节点，给占位符避免出现「0/0」。
     private var litNodeText: String {
-        guard !nodes.isEmpty else { return "—" }
-        return "\(RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userTotalDistance))/\(nodes.count)"
+        let total = RouteDisplayBuilder.litNodeTotal(nodes)
+        guard total > 0 else { return "—" }
+        return "\(RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userTotalDistance))/\(total)"
     }
 
     /// 伙伴差距数据块：没有伙伴时该位置改展示今日步数，保持三行数据的版式稳定。
@@ -550,7 +557,7 @@ struct HomeTab: View {
                 Divider().frame(height: 32)
                 completionMetric(
                     title: "点亮节点",
-                    value: "\(RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userTotalDistance))/\(nodes.count)"
+                    value: litNodeText
                 )
             }
 

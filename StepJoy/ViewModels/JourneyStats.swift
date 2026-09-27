@@ -84,8 +84,9 @@ struct JourneyStats {
                 doneDistance: done,
                 nextIndex: nextIndex
             )
-            allNodes.formUnion(items.map(\.id))
-            // 起点节点（里程 0）在未出发时也算"已点亮"，与线路页"已点亮 n/m 个节点"口径一致。
+            // 节点总数与点亮数都不含起点（里程 0）：起点是出发位置，不是"抵达"的成果，
+            // 与线路页／首页「已点亮 n/m 个节点」同一口径（见 RouteDisplayBuilder.litNodeTotal）。
+            allNodes.formUnion(RouteDisplayBuilder.countableNodes(items).map(\.id))
             litNodes.formUnion(RouteDisplayBuilder.litNodes(items, doneDistance: done).map(\.id))
         }
         nodeCount = allNodes.count

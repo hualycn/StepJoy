@@ -98,6 +98,15 @@ final class Route {
         return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
     }
 
+    /// 整条线路完成度 0...1（全 App 与桌面组件共用的唯一口径）。
+    /// 分子 = 用户累计里程 doneDistance，分母 = 线路总长 totalDistance。
+    /// 刻意不用「末节点 distanceFromStart」当分母：那是路段关系的推导值，
+    /// 一旦 segments 未加载会算出 0，而 totalDistance 是线路模型上的存储值，永远可用。
+    func overallProgressFraction(doneDistance: Double) -> Double {
+        guard totalDistance > 0 else { return 0 }
+        return min(max(doneDistance / totalDistance, 0), 1)
+    }
+
     init(
         id: UUID = UUID(),
         name: String,

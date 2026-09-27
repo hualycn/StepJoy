@@ -153,9 +153,13 @@ enum RouteDisplayBuilder {
         return result
     }
 
-    /// 已点亮节点数：**里程已经走过**的节点才算点亮（含起点、含走完的终点）。
+    /// 已点亮节点数：**里程已经走过**的途中节点（不含起点，含走完的终点）。
     ///
-    /// 首页「已点亮节点」、线路页地图标题、「我的旅程」三处共用这一份口径。
+    /// 起点是"出发位置"而不是走出来的成果：一步没走就显示「已点亮 1/22」会让用户
+    /// 以为数据出错，所以起点不计入点亮数。分母必须配 `litNodeTotal`（同样不含起点），
+    /// 否则走完全程会显示「21/22」这种看起来没走完的数字。
+    ///
+    /// 首页「已点亮节点」、线路页地图标题、「我的旅程」、桌面组件四处共用这一份口径。
     /// 这里刻意不用「节点状态」判断：终点位是独立的 `.finish` 展示态（🏁），
     /// 若按"completed/current"计数，走完全程反而会显示「已点亮 8/9」；
     /// 而正在前往的"当前目标"也不该提前占一个已点亮名额。
@@ -163,10 +167,28 @@ enum RouteDisplayBuilder {
         litNodes(nodes, doneDistance: doneDistance).count
     }
 
+    /// 线路可被点亮的节点总数（不含起点）：与 `litNodeCount` 配对展示，如「3/21」。
+    static func litNodeTotal(_ nodes: [NodeDisplayItem]) -> Int {
+        litNodeTotal(nodeCount: nodes.count)
+    }
+
+    /// 只拿到节点条数时的同一口径（线路列表等只有 `Route` 的地方用），避免各处再写一遍 `- 1`。
+    static func litNodeTotal(nodeCount: Int) -> Int {
+        max(nodeCount - 1, 0)
+    }
+
+    /// 可点亮的节点：除起点（里程 0）之外的全部节点。
+    ///
+    /// 按里程判断而不是按数组下标：节点列表始终按行进顺序排列，起点里程恒为 0，
+    /// 用里程表达"排除起点"不依赖调用方传入的顺序。
+    static func countableNodes(_ nodes: [NodeDisplayItem]) -> [NodeDisplayItem] {
+        nodes.filter { $0.distanceFromStart > 0 }
+    }
+
     /// 已点亮节点列表（口径见 litNodeCount）。
     /// 「我的旅程」需要按节点 id 跨线路去重，所以这里同时暴露列表版本，避免再写一遍判断条件。
     static func litNodes(_ nodes: [NodeDisplayItem], doneDistance: Double) -> [NodeDisplayItem] {
-        nodes.filter { $0.distanceFromStart <= doneDistance }
+        countableNodes(nodes).filter { $0.distanceFromStart <= doneDistance }
     }
 
     /// 伙伴是否正好停在与某个线路节点相同的里程上（默认 120 m 内视为重叠）。

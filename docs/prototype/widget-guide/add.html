@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 「组件说明」页配图 3：添加组件步骤示意
+     画布 390 × 330，Chrome 3 倍渲染 → 1170 × 990。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 390px; height: 330px;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #3a4a5a;
+    padding: 16px 18px;
+    background: linear-gradient(170deg, #fff7ee 0%, #fdece0 60%, #fbe3d6 100%);
+  }
+  .phone {
+    position: relative; height: 244px; border-radius: 26px;
+    background: rgba(255,255,255,.55);
+    border: 1px solid #f2ddca;
+    padding: 14px;
+    display: flex; flex-direction: column;
+  }
+  /* ① 长按空白处：桌面顶部留出一块空白壁纸 */
+  .wallpaper {
+    position: relative; flex: 1; border-radius: 16px;
+    background: rgba(255,255,255,.38);
+  }
+  .plus {
+    position: absolute; top: 10px; left: 10px; z-index: 2;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: #fff; border: 2px solid #ff8a5b;
+    box-shadow: 0 3px 8px rgba(120,80,50,.18);
+    display: grid; place-items: center;
+    font-size: 19px; font-weight: 700; color: #c8501f;
+  }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 10px; }
+  .cell { height: 46px; border-radius: 13px; background: #fff; box-shadow: 0 3px 8px rgba(120,80,50,.10); }
+  .search {
+    position: relative; height: 34px; border-radius: 12px;
+    background: rgba(255,255,255,.95); border: 1px solid #f2ddca;
+    display: flex; align-items: center; gap: 7px; padding: 0 10px;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .magnifier { font-size: 13px; }
+  .badge {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    background: #c8501f; color: #fff; font-size: 12px; font-weight: 700;
+    display: grid; place-items: center;
+    box-shadow: 0 2px 6px rgba(140,60,20,.35);
+  }
+  /* ① 标在空白壁纸中央偏上，避免与「+」上的 ② 挤在一起 */
+  .b1 { top: 34%; left: 47%; }
+  .b2 { top: -9px; left: -9px; }
+  .b3 { top: -9px; right: -8px; }
+  .hint {
+    display: flex; justify-content: space-between; gap: 8px;
+    margin-top: 12px; font-size: 11px; color: #616d79;
+  }
+  .hint span { white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="wallpaper">
+      <div class="plus">+<span class="badge b2">2</span></div>
+      <span class="badge b1">1</span>
+    </div>
+    <div class="grid">
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+    <div class="search">
+      <span class="magnifier">🔍</span><span>步里</span>
+      <span class="badge b3">3</span>
+    </div>
+  </div>
+  <div class="hint">
+    <span>① 长按桌面空白处</span>
+    <span>② 点左上角「+」</span>
+    <span>③ 搜索「步里」</span>
+  </div>
+</body>
+</html>

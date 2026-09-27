@@ -136,6 +136,14 @@ final class MainViewModel {
         )
     }
 
+    /// 当前线路的整体完成度（0~1）：全 App 与桌面组件共用同一口径。
+    /// 分子 = 累计里程 currentProgress.totalDistance，分母 = 线路总长 route.totalDistance
+    /// （见 Route.overallProgressFraction），取整统一四舍五入。
+    /// 首页圆环、线路页「整体进度」卡、桌面组件快照都以它为准，避免各处口径不一致。
+    var overallProgressFraction: Double {
+        currentRoute?.overallProgressFraction(doneDistance: currentProgress?.totalDistance ?? 0) ?? 0
+    }
+
     /// 首启（还没有任何持久化状态）不在这里请求授权：引导流程会先解释再触发系统弹窗，
     /// 避免弹窗盖在欢迎页上。是否需要授权由 `isFirstLaunch` 自行判断，调用方不必传参。
     func loadAll() async {
@@ -220,6 +228,8 @@ final class MainViewModel {
                 from: since,
                 anchor: HealthSyncAnchor(steps: state.stepAnchor, distance: state.distanceAnchor)
             )
+            // 查询成功即证明读取授权可用，撤掉首页降级卡（见 markHealthAuthorizationAvailable）。
+            markHealthAuthorizationAvailable()
 
             // 只有"取这段增量时仍被选中的线路"才接收它。未选线路期间（引导中、
             // 或刚安装还没挑线路）产生的步数不补记到之后选中的线路上——
@@ -375,6 +385,21 @@ final class MainViewModel {
                 errorMessage = describe(error)
             }
         }
+    }
+
+    /// 读到健康数据即认为授权可用，撤掉首页「还没读到健康数据」降级卡。
+    ///
+    /// 为什么需要在这里复位：HealthKit 的**读取**授权无法直接查询
+    /// （`authorizationStatus(for:)` 只反映写入权限），而未授权时查询会抛
+    /// `authorizationDenied`。也就是说 `authorizationDenied == true` 只会由"查询抛错"产生，
+    /// 那么"查询成功"就是授权可用的可靠反向证据。
+    ///
+    /// 之前只有点「去授权」才会把标记清掉，于是"用户在系统设置里打开权限 → 回 App 下拉刷新"
+    /// 这条最常见的恢复路径读得到数据、却一直挂着降级卡，还会让 `userSteps(on:)`
+    /// 把今天当成"没读到"（伙伴影子模式随之停摆）。
+    private func markHealthAuthorizationAvailable() {
+        guard authorizationDenied else { return }
+        authorizationDenied = false
     }
 
     /// 重新申请健康数据授权（授权被拒/禁用后的“去授权”入口）。
@@ -535,6 +560,8 @@ final class MainViewModel {
         let startOfDay = Calendar.current.startOfDay(for: .now)
         do {
             let today = try await healthProvider.fetchTotal(from: startOfDay, to: .now)
+            // 今日统计查询成功同样是授权可用的证据：授权一恢复，首页立刻恢复正常态。
+            markHealthAuthorizationAvailable()
             todaySteps = today.steps
             todayDistance = today.distance
             // 卡路里与活动分钟按步数估算（系数见文件头的 kcalPerStep / stepsPerActiveMinute）。
@@ -563,6 +590,15 @@ final class MainViewModel {
             return authorizationDenied ? nil : todaySteps
         }
         return dailyRecord(for: day, calendar: calendar)?.steps
+    }
+
+    /// 用户昨天步数（口径同 `userSteps(on:)`：nil = 没读到记录）。
+    ///
+    /// 引导页与线路列表的「约 N 天」在没有近 7 天日均距离时用它做次优估算基准
+    /// （见 `CompletionEstimator.dailyDistanceBasis`）；影子模式的伙伴强度也读同一天的步数。
+    var yesterdaySteps: Int? {
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now
+        return userSteps(on: yesterday)
     }
 
     /// 从每日缓存里取某一天的记录（同一天多条历史脏数据时取最早一条）。
@@ -660,6 +696,9 @@ final class MainViewModel {
         guard let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: end)) else { return }
         do {
             let week = try await healthProvider.fetchTotal(from: start, to: end)
+            // 近 7 天查询成功也说明授权可用：今天还没走路（今日查询读到 0）时，
+            // 这是"授权已恢复"的另一条证据来源。
+            markHealthAuthorizationAvailable()
             recentAvgDailyDistance = week.distance / Self.recentAverageDays
         } catch {
             // 查询失败时保持旧值

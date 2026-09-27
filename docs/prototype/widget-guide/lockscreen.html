@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 「组件说明」页配图 2：锁屏组件（行内 / 矩形 / 圆形）
+     画布 390 × 360，Chrome 3 倍渲染 → 1170 × 1080。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 390px; height: 360px;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #fff;
+    padding: 18px 20px;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(90% 60% at 20% 10%, #3d4a63 0%, rgba(61,74,99,0) 62%),
+      radial-gradient(80% 50% at 85% 30%, #5a4257 0%, rgba(90,66,87,0) 60%),
+      linear-gradient(180deg, #141a26 0%, #1d2130 55%, #10131c 100%);
+  }
+  .status { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; opacity: .92; }
+  .date { margin-top: 14px; text-align: center; font-size: 14px; opacity: .85; }
+  .inline { margin-top: 8px; text-align: center; font-size: 14px; font-weight: 600; }
+  .clock {
+    text-align: center; font-size: 74px; font-weight: 600; line-height: 1.05;
+    letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  }
+  .widgets { display: flex; gap: 10px; margin-top: auto; align-items: stretch; }
+  .lw { background: rgba(255,255,255,.13); border-radius: 17px; padding: 9px 11px; }
+  .rect { flex: 1; min-width: 0; }
+  .circ { width: 68px; height: 68px; display: grid; place-items: center; padding: 0; }
+  .t1 { font-size: 11px; opacity: .78; }
+  .t2 { font-size: 13px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .t3 { font-size: 10.5px; opacity: .82; margin-top: 3px; }
+  .bar { height: 4px; border-radius: 999px; background: rgba(255,255,255,.25); margin-top: 6px; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: rgba(255,255,255,.9); }
+  .ring-mono {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: conic-gradient(from -90deg, #fff 100%, rgba(255,255,255,.24) 0);
+    display: grid; place-items: center;
+  }
+  .ring-mono > div {
+    width: 38px; height: 38px; border-radius: 50%; background: #1b2130;
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 700;
+  }
+  .fam { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .fam .em { font-size: 17px; }
+  .fam .tx { font-size: 10px; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="status"><span>20:14</span><span>🔒 ᯤ 87%</span></div>
+  <div class="date">9月27日 星期六</div>
+  <div class="inline">🚵 318川藏线 62% · 距然乌湖 24.4 km</div>
+  <div class="clock">20:14</div>
+
+  <div class="widgets">
+    <div class="lw rect">
+      <div class="t1">在线路上</div>
+      <div class="t2">🚵 318川藏线 · 62%</div>
+      <div class="bar"><i style="width:62%"></i></div>
+      <div class="t3">距 🌊 八宿·然乌湖 24.4 km</div>
+    </div>
+    <div class="lw circ">
+      <div class="ring-mono"><div>7,412</div></div>
+    </div>
+    <div class="lw circ">
+      <div class="fam"><span class="em">🦊</span><span class="tx">▲1.2km</span></div>
+    </div>
+  </div>
+</body>
+</html>

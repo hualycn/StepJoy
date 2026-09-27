@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8C51443C30595A070065DC73 /* StepJoyWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 8C51443130595A070065DC73 /* StepJoyWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		8C51441430595A070065DC73 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,12 +25,32 @@
 			remoteGlobalIDString = 8C51440130595A070065DC73;
 			remoteInfo = StepJoy;
 		};
+		8C51443E30595A070065DC73 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8C5143FA30595A070065DC73 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8C51443030595A070065DC73;
+			remoteInfo = StepJoyWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		8C51443B30595A070065DC73 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				8C51443C30595A070065DC73 /* StepJoyWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		8C51440230595A070065DC73 /* StepJoy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StepJoy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C51441330595A070065DC73 /* StepJoyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StepJoyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C51441D30595A070065DC73 /* StepJoyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StepJoyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8C51443130595A070065DC73 /* StepJoyWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StepJoyWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -36,6 +60,13 @@
 				Info.plist,
 			);
 			target = 8C51440130595A070065DC73 /* StepJoy */;
+		};
+		8C51443A30595A070065DC73 /* Exceptions for "StepJoyWidget" folder in "StepJoyWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 8C51443030595A070065DC73 /* StepJoyWidget */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -58,6 +89,19 @@
 			path = StepJoyUITests;
 			sourceTree = "<group>";
 		};
+		8C51443830595A070065DC73 /* StepJoyWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				8C51443A30595A070065DC73 /* Exceptions for "StepJoyWidget" folder in "StepJoyWidget" target */,
+			);
+			path = StepJoyWidget;
+			sourceTree = "<group>";
+		};
+		8C51443930595A070065DC73 /* StepJoyWidgetShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = StepJoyWidgetShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -76,6 +120,11 @@
 			files = (
 			);
 		};
+		8C51443330595A070065DC73 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -85,6 +134,8 @@
 				8C51440430595A070065DC73 /* StepJoy */,
 				8C51441630595A070065DC73 /* StepJoyTests */,
 				8C51442030595A070065DC73 /* StepJoyUITests */,
+				8C51443830595A070065DC73 /* StepJoyWidget */,
+				8C51443930595A070065DC73 /* StepJoyWidgetShared */,
 				8C51440330595A070065DC73 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -95,6 +146,7 @@
 				8C51440230595A070065DC73 /* StepJoy.app */,
 				8C51441330595A070065DC73 /* StepJoyTests.xctest */,
 				8C51441D30595A070065DC73 /* StepJoyUITests.xctest */,
+				8C51443130595A070065DC73 /* StepJoyWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,11 +161,16 @@
 				8C5143FE30595A070065DC73 /* Sources */,
 				8C5143FF30595A070065DC73 /* Frameworks */,
 				8C51440030595A070065DC73 /* Resources */,
+				8C51443B30595A070065DC73 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
+			dependencies = (
+				8C51443D30595A070065DC73 /* PBXTargetDependency */,
+			);
 			fileSystemSynchronizedGroups = (
 				8C51440430595A070065DC73 /* StepJoy */,
+				8C51443930595A070065DC73 /* StepJoyWidgetShared */,
 			);
 			name = StepJoy;
 			productName = StepJoy;
@@ -162,6 +219,25 @@
 			productReference = 8C51441D30595A070065DC73 /* StepJoyUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		8C51443030595A070065DC73 /* StepJoyWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8C51443530595A070065DC73 /* Build configuration list for PBXNativeTarget "StepJoyWidget" */;
+			buildPhases = (
+				8C51443230595A070065DC73 /* Sources */,
+				8C51443330595A070065DC73 /* Frameworks */,
+				8C51443430595A070065DC73 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				8C51443830595A070065DC73 /* StepJoyWidget */,
+				8C51443930595A070065DC73 /* StepJoyWidgetShared */,
+			);
+			name = StepJoyWidget;
+			productName = StepJoyWidget;
+			productReference = 8C51443130595A070065DC73 /* StepJoyWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -183,6 +259,9 @@
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = 8C51440130595A070065DC73;
 					};
+					8C51443030595A070065DC73 = {
+						CreatedOnToolsVersion = 27.0;
+					};
 				};
 			};
 			buildConfigurationList = 8C5143FD30595A070065DC73 /* Build configuration list for PBXProject "StepJoy" */;
@@ -200,6 +279,7 @@
 			projectRoot = "";
 			targets = (
 				8C51440130595A070065DC73 /* StepJoy */,
+				8C51443030595A070065DC73 /* StepJoyWidget */,
 				8C51441230595A070065DC73 /* StepJoyTests */,
 				8C51441C30595A070065DC73 /* StepJoyUITests */,
 			);
@@ -222,6 +302,11 @@
 			files = (
 			);
 		};
+		8C51443430595A070065DC73 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -240,6 +325,11 @@
 			files = (
 			);
 		};
+		8C51443230595A070065DC73 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -253,6 +343,11 @@
 			target = 8C51440130595A070065DC73 /* StepJoy */;
 			targetProxy = 8C51441E30595A070065DC73 /* PBXContainerItemProxy */;
 		};
+		8C51443D30595A070065DC73 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8C51443030595A070065DC73 /* StepJoyWidget */;
+			targetProxy = 8C51443E30595A070065DC73 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -263,7 +358,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = StepJoy/StepJoy.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260927.4;
+				CURRENT_PROJECT_VERSION = 20260927.6;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -283,7 +378,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -307,7 +402,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = StepJoy/StepJoy.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20260927.4;
+				CURRENT_PROJECT_VERSION = 20260927.6;
 				DEVELOPMENT_TEAM = RJ3R7X7Z52;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -327,7 +422,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -567,6 +662,72 @@
 			};
 			name = Release;
 		};
+		8C51443630595A070065DC73 /* Debug configuration for PBXNativeTarget "StepJoyWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StepJoyWidget/StepJoyWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20260927.5;
+				DEVELOPMENT_TEAM = RJ3R7X7Z52;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StepJoyWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "步里";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		8C51443730595A070065DC73 /* Release configuration for PBXNativeTarget "StepJoyWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StepJoyWidget/StepJoyWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20260927.5;
+				DEVELOPMENT_TEAM = RJ3R7X7Z52;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StepJoyWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "步里";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.hualy.app.StepJoy.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -599,6 +760,14 @@
 			buildConfigurations = (
 				8C51442D30595A070065DC73 /* Debug configuration for PBXNativeTarget "StepJoyUITests" */,
 				8C51442E30595A070065DC73 /* Release configuration for PBXNativeTarget "StepJoyUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		8C51443530595A070065DC73 /* Build configuration list for PBXNativeTarget "StepJoyWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8C51443630595A070065DC73 /* Debug configuration for PBXNativeTarget "StepJoyWidget" */,
+				8C51443730595A070065DC73 /* Release configuration for PBXNativeTarget "StepJoyWidget" */,
 			);
 			defaultConfigurationName = Release;
 		};

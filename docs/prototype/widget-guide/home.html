@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 「组件说明」页配图 1：桌面组件总览（小号 + 中号）
+     画布 390 × 400（逻辑像素），Chrome 以 3 倍渲染成 1170 × 1200 的 PNG。
+     生成命令见 support/make_widget_guide_images.sh。 -->
+<style>
+  :root {
+    --accent: #ff8a5b;
+    --accent-text: #c8501f;
+    --companion: #f2b366;
+    --green: #339959;
+    --track: #f1e3d5;
+    --ink: #3a4a5a;
+    --ink-soft: #616d79;
+    --ink-faint: #7f8b97;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 390px; height: 400px;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: var(--ink);
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 20px 16px;
+    background:
+      radial-gradient(120% 70% at 12% 4%, #ffe3cb 0%, rgba(255,227,203,0) 60%),
+      radial-gradient(90% 55% at 92% 16%, #ffd9c2 0%, rgba(255,217,194,0) 62%),
+      linear-gradient(170deg, #fff7ee 0%, #fdece0 55%, #fbe3d6 100%);
+  }
+  .row { display: flex; gap: 12px; }
+  .w {
+    background: #fff; border-radius: 22px; padding: 14px 15px;
+    box-shadow: 0 6px 14px rgba(120, 80, 50, .10);
+    position: relative; overflow: hidden;
+  }
+  .w-s { width: 158px; height: 158px; }
+  .w-m { width: 338px; height: 158px; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .title { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+  .time { font-size: 10px; color: var(--ink-faint); }
+  .bar { height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .bar.thin { height: 5px; }
+
+  /* 今日步数 · 小 */
+  .ring {
+    width: 84px; height: 84px; border-radius: 50%;
+    background: conic-gradient(from -90deg, var(--green) 100%, var(--track) 0);
+    display: grid; place-items: center; margin: 5px auto 0;
+  }
+  .ring > div {
+    width: 68px; height: 68px; border-radius: 50%; background: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .ring .num { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ring .unit { font-size: 10px; color: var(--ink-soft); }
+  .goal { text-align: center; margin-top: 5px; font-size: 11.5px; font-weight: 600; color: var(--green); }
+
+  /* 伙伴差距 · 小 */
+  .pal-top { display: flex; align-items: center; gap: 6px; }
+  .pal-top .em { font-size: 19px; }
+  .pal-top .name { font-size: 14px; font-weight: 600; }
+  .chip {
+    margin-left: auto; font-size: 10px; font-weight: 700; color: var(--accent-text);
+    background: rgba(255,138,91,.16); border-radius: 999px; padding: 2px 8px;
+  }
+  .big { font-size: 27px; font-weight: 700; margin-top: 8px; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+  .big small { font-size: 13px; margin-left: 2px; color: var(--ink-soft); font-weight: 600; }
+  .rail { position: relative; height: 18px; margin-top: 12px; }
+  .rail .line { position: absolute; left: 0; right: 0; top: 6px; height: 5px; border-radius: 999px; background: var(--track); }
+  .rail .line > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: rgba(255,138,91,.55); }
+  .rail .dot { position: absolute; top: 2px; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #fff; }
+  .rail .you { background: var(--accent); }
+  .rail .pal { background: #7fb2d9; }
+  .state { margin-top: 6px; font-size: 10px; color: var(--ink-faint); }
+
+  /* 在线路上 · 中 */
+  .journey .row1 { display: flex; align-items: center; gap: 7px; }
+  .journey .row1 .rn { font-size: 15px; font-weight: 700; }
+  .journey .row1 .pct { margin-left: auto; font-size: 16px; font-weight: 700; color: var(--accent-text); }
+  .journey .bar { margin-top: 9px; }
+  .journey .kms { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .seg {
+    margin-top: 9px; padding: 8px 10px; border-radius: 13px;
+    background: #fff8f1; border: 1px solid #f6e6d6;
+  }
+  .seg .names { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; }
+  .seg .names .arrow { color: var(--accent); font-size: 11px; }
+  .seg .bar { margin-top: 7px; }
+  .seg .rest { margin-top: 5px; font-size: 10.5px; font-weight: 600; color: var(--accent-text); }
+</style>
+</head>
+<body>
+  <div class="row">
+    <!-- 今日步数 · 小 -->
+    <div class="w w-s">
+      <div class="head"><span class="title">今日步数</span><span class="time">20:14</span></div>
+      <div class="ring"><div><div class="num">7,412</div><div class="unit">步</div></div></div>
+      <div class="goal">已达标 🎉</div>
+    </div>
+
+    <!-- 伙伴差距 · 小 -->
+    <div class="w w-s">
+      <div class="pal-top">
+        <span class="em">🦊</span><span class="name">阿步</span><span class="chip">▲ 领先</span>
+      </div>
+      <div class="big">1.2<small>km</small></div>
+      <div class="rail">
+        <div class="line"><i style="width:62%"></i></div>
+        <div class="dot you" style="left:calc(62% - 7px)"></div>
+        <div class="dot pal" style="left:calc(66% - 7px)"></div>
+      </div>
+      <div class="state">它就在前面不远</div>
+    </div>
+  </div>
+
+  <!-- 在线路上 · 中 -->
+  <div class="w w-m journey">
+    <div class="row1">
+      <span style="font-size:16px">🚵</span>
+      <span class="rn">318川藏线</span>
+      <span class="pct">62%</span>
+    </div>
+    <div class="bar"><i style="width:62%"></i></div>
+    <div class="kms"><span>已走 1,326.6 / 2,140 km</span><span>距终点 813 km</span></div>
+    <div class="seg">
+      <div class="names">
+        <span>🌀 怒江七十二拐</span><span class="arrow">→</span><span>🌊 八宿·然乌湖</span>
+      </div>
+      <div class="bar thin"><i style="width:84%"></i></div>
+      <div class="rest">这一段还剩 24.4 km · 已点亮 17/27 个节点</div>
+    </div>
+  </div>
+</body>
+</html>

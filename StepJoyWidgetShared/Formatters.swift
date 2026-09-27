@@ -1,10 +1,12 @@
 //
 //  Formatters.swift
-//  StepJoy
+//  StepJoy / StepJoyWidget 共用（StepJoyWidgetShared 目录同时属于两个 target）
 //
 //  职责：统一距离、百分比等格式化。
 //  依赖：Foundation。
-//  被谁使用：各 View 与组件（禁止在 View 内重复实现）。
+//  被谁使用：App 内各 View、组件视图与组件时间线（禁止在 View 内重复实现）。
+//  为什么放在共享目录：组件是独立进程，格式化口径必须与 App 完全一致，
+//  放在共享目录可以让两个 target 编译同一份实现，而不是各写一遍。
 //
 
 import Foundation
@@ -32,6 +34,19 @@ enum Formatters {
 
     static func percent(_ value: Double) -> Int {
         Int(value.rounded())
+    }
+
+    /// 年月日 时分秒（如 "2026-09-27 20:35:12"）。旅行日记等需要精确到秒的时间展示使用。
+    private static let dateTimeFullFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
+    /// 把日期格式化为「年月日 时分秒」，与日期展示区分开：日期只到天，这里是精确到秒的完整时间。
+    static func dateTimeFull(_ date: Date) -> String {
+        dateTimeFullFormatter.string(from: date)
     }
 
     /// 千分位格式化器。

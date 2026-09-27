@@ -85,7 +85,7 @@ struct DiaryListView: View {
                     .background(tint.opacity(0.14))
                     .clipShape(Capsule())
                 Spacer()
-                Text(diary.date, style: .date)
+                Text(Formatters.dateTimeFull(diary.date))
                     .font(.themeFootnote)
                     .foregroundStyle(.secondary)
             }

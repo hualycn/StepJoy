@@ -23,17 +23,24 @@ final class MockHealthDataProvider: HealthDataProvider {
 
     func requestAuthorization() async throws {
         if shouldFailAuthorization {
+            // 授权请求失败等价于"没有读取权限"：后续读取也必须跟着失败，
+            // 否则 Mock 会给出"授权被拒但读得到数据"这种现实中不存在的组合。
+            authorized = false
             throw HealthError.authorizationDenied
         }
         authorized = true
     }
 
     func fetchTotal(from: Date, to: Date) async throws -> HealthSnapshot {
-        HealthSnapshot(steps: totalSteps, distance: totalDistance)
+        // 未授权时真实 HealthKit 不返回数据（抛 authorizationDenied），Mock 必须一致：
+        // MainViewModel 用"读取是否抛错"判断授权状态，Mock 放水会让相关回归测试失去意义。
+        guard authorized else { throw HealthError.authorizationDenied }
+        return HealthSnapshot(steps: totalSteps, distance: totalDistance)
     }
 
     func fetchIncrement(from: Date, anchor: HealthSyncAnchor) async throws -> HealthIncrement {
-        HealthIncrement(
+        guard authorized else { throw HealthError.authorizationDenied }
+        return HealthIncrement(
             snapshot: HealthSnapshot(steps: incrementSteps, distance: incrementDistance),
             anchor: .empty
         )

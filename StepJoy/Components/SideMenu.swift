@@ -18,6 +18,7 @@ enum SideMenuSheet: String, Identifiable {
     case help
     case feedback
     case features
+    case widgets
     case privacy
     case about
 
@@ -29,6 +30,7 @@ enum SideMenuSheet: String, Identifiable {
         case .help: return "使用帮助"
         case .feedback: return "反馈与联系"
         case .features: return "功能说明"
+        case .widgets: return "组件说明"
         case .privacy: return "数据与隐私"
         case .about: return "关于"
         }
@@ -99,6 +101,8 @@ struct SideMenuSheetView: View {
                                 FeedbackContent()
                             case .features:
                                 FeatureGuideContent()
+                            case .widgets:
+                                WidgetGuideContent()
                             case .privacy:
                                 PrivacyContent()
                             case .about:
@@ -126,7 +130,8 @@ struct SideMenuSheetView: View {
 }
 
 /// 内容页通用条目：图标 + 标题 + 说明。
-private struct InfoRow: View {
+/// 说明页（WidgetGuideContent）与设置页共用，所以必须是 internal。
+struct InfoRow: View {
     let icon: String
     let title: String
     let detail: String
@@ -159,7 +164,7 @@ private struct InfoRow: View {
 }
 
 /// 内容页通用条目数据。
-private struct InfoEntry: Identifiable {
+struct InfoEntry: Identifiable {
     let id = UUID()
     let icon: String
     let title: String

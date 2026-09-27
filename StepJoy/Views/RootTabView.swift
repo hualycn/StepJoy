@@ -21,6 +21,8 @@ struct RootTabView: View {
     @Query private var routes: [Route]
     @Query private var companionProgresses: [CompanionRouteProgress]
     @Query private var companions: [Companion]
+    /// 全部线路进度：组件「换条线路走」的候选排序要用「最近走过的线路」。
+    @Query private var routeProgresses: [RouteProgress]
 
     @State private var selectedTab: Tab = .home
     @State private var showSideMenu = false
@@ -40,6 +42,8 @@ struct RootTabView: View {
     /// 直接跳到指定页面，便于截图核对渲染；不传参数时对正常流程零影响。
     @State private var debugPositionRoute: Route?
     @State private var debugCompanionKilometers: Double?
+    /// 组件全形态预览（仅 DEBUG）：用于在没有真实桌面组件的情况下核对各 family 的渲染。
+    @State private var debugWidgetPreview = false
 #endif
 
     private var appState: AppState? { appStates.first }
@@ -137,8 +141,10 @@ struct RootTabView: View {
     }
 
     /// 检测超越事件并生成日记（数据同步后调用），发生超越时触发特效。
-    private func detectOvertakeAndGenerateDiary() {
-        guard let companion = currentCompanion, let route = currentRoute else { return }
+    /// - Returns: 本次是否产生了新的超越事件（用于决定要不要立刻刷新桌面组件）。
+    @discardableResult
+    private func detectOvertakeAndGenerateDiary() -> Bool {
+        guard let companion = currentCompanion, let route = currentRoute else { return false }
         if let event = companionService.detectOvertakeAndGenerateDiary(
             context: modelContext,
             companion: companion,
@@ -147,7 +153,9 @@ struct RootTabView: View {
             companionDistance: companionDistance
         ) {
             overtakeEvent = event
+            return true
         }
+        return false
     }
 
     /// 伙伴节点进度检查（数据同步后调用）：跨过新节点或抵达终点时生成日记与提醒。
@@ -189,8 +197,11 @@ struct RootTabView: View {
         await prepareCompanionStepDataIfNeeded()
         settleCompanionProgress()
         checkCompanionNodeProgress()
-        detectOvertakeAndGenerateDiary()
+        let hadOvertake = detectOvertakeAndGenerateDiary()
         checkActivityNotifications()
+        // 桌面组件快照：日常同步走节流，里程碑（刚到节点 / 走完整条线路 / 被超越）立即刷新。
+        let isMilestone = hadOvertake || viewModel.celebratedNode != nil || viewModel.finishedRouteName != nil
+        refreshWidgets(force: isMilestone)
     }
 
     /// 下拉刷新：同步健康数据 + 补齐同步后的伙伴/提醒流程。
@@ -207,8 +218,97 @@ struct RootTabView: View {
     /// 切换线路后的统一收尾：为新线路建立/恢复伙伴的切入时刻（settledAt = now）。
     private func handleRouteSwitched(to route: Route) {
         companionService.start(companion: currentCompanion, route: route, context: modelContext)
+        refreshWidgets(force: true)
         if currentCompanion != nil {
             toastNotice = "伙伴在「\(route.name)」从此刻开始陪你走"
+        }
+    }
+
+    // MARK: - 桌面组件快照
+
+    /// 组装组件快照输入。取值口径与页面展示完全一致（线路进度来自 MainViewModel，
+    /// 步数与周数据同源），不在组件侧另算一套。
+    private func widgetSnapshotInput(now: Date = .now) -> WidgetSnapshotBuilder.Input {
+        WidgetSnapshotBuilder.Input(
+            now: now,
+            isAuthorized: !viewModel.authorizationDenied,
+            dailyStepGoal: appState?.dailyStepGoal ?? 6000,
+            todaySteps: viewModel.todaySteps,
+            todayDistance: viewModel.todayDistance,
+            todayCalories: viewModel.todayCalories,
+            todayActiveMinutes: viewModel.todayActiveMinutes,
+            route: currentRoute,
+            userDistance: userDistance,
+            progressResult: viewModel.progressResult,
+            nodes: viewModel.displayModel?.nodes ?? [],
+            weekly: viewModel.weeklyData,
+            recentAverageDailyDistance: viewModel.recentAvgDailyDistance,
+            companion: currentCompanion,
+            companionDistance: companionDistance,
+            companionDialogue: companionDialogueText(),
+            routes: routes,
+            routeSummaries: viewModel.routeSummaries,
+            walkedRouteUpdatedAt: walkedRouteUpdatedAt()
+        )
+    }
+
+    /// 走过（累计距离 > 0）的线路 → 最近更新时间：入口给组件挑「最近走过」的候选线路。
+    private func walkedRouteUpdatedAt() -> [UUID: Date] {
+        routeProgresses
+            .filter { $0.totalDistance > 0 }
+            .reduce(into: [:]) { result, progress in
+                let id = progress.route.id
+                // 同一线路存在多条脏记录时取最新的一条（与 MainViewModel 的去重取向一致）。
+                if let existing = result[id], existing >= progress.updatedAt { return }
+                result[id] = progress.updatedAt
+            }
+    }
+
+    /// 组件里的伙伴台词：复用首页同一套引擎。引擎按「性格 + 场景 + 自然日」稳定选词，
+    /// 因此组件不会每次刷新就换一句话。
+    private func companionDialogueText() -> String? {
+        guard let companion = currentCompanion else { return nil }
+        return CompanionDialogueEngine().dialogueForPosition(
+            userDistance: userDistance,
+            companionDistance: companionDistance,
+            companion: companion
+        )
+    }
+
+    /// 写入组件快照并按需触发 WidgetKit 刷新（节流规则见 WidgetRefresher）。
+    private func refreshWidgets(force: Bool = false) {
+        WidgetRefresher.update(widgetSnapshotInput(), force: force)
+    }
+
+    // MARK: - 深链路由
+
+    /// 处理组件与说明页的深链。
+    ///
+    /// 支持：`stepjoy://today`、`//journey`、`//routes/picker`、`//companion`、
+    /// `//companion/diary`、`//settings/goal`、`//widgets`。
+    /// 线路页与伙伴页只需切 Tab——它们展示的就是"当前线路 / 当前伙伴"，没有第二层需要定位。
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "stepjoy" else { return }
+        let host = url.host() ?? ""
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let target = path.isEmpty ? host : "\(host)/\(path)"
+
+        switch target {
+        case "today":
+            selectedTab = .home
+        case "journey":
+            selectedTab = .route
+        case "companion", "companion/diary":
+            selectedTab = .companion
+        case "routes/picker":
+            selectedTab = .home
+            showRoutePicker = true
+        case "settings/goal":
+            showSettings = true
+        case "widgets":
+            selectedSheet = .widgets
+        default:
+            break
         }
     }
 
@@ -239,6 +339,11 @@ struct RootTabView: View {
     /// 重新申请健康数据授权：系统仍可弹窗时直接触发；已回应过则引导用户前往系统设置手动开启。
     private func requestHealthAuthorization() async {
         if await viewModel.requestAuthorizationAgain() { return }
+        // 系统已无法再次弹窗（用户此前回应过）：先同步探测一次——用户很可能刚在
+        // 「设置 → 隐私与安全性 → 健康」或「健康」App 里把权限打开，直接恢复即可，
+        // 不必再把人送到设置页（健康权限也不在「步里」的 App 设置页里）。
+        await viewModel.syncFromHealth()
+        guard viewModel.authorizationDenied else { return }
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         _ = await UIApplication.shared.open(url)
     }
@@ -321,6 +426,14 @@ struct RootTabView: View {
                 // 线路选择页：用于核对搜索/筛选/分组收缩的版式。
                 selectedTab = .home
                 showRoutePicker = true
+            case "widgets":
+                // 组件说明页：用于核对配图与说明文案的版式。
+                selectedTab = .home
+                selectedSheet = .widgets
+            case "widgetPreview":
+                // 组件全形态预览：用共享组件视图平铺所有 family，便于截图核对。
+                selectedTab = .home
+                debugWidgetPreview = true
             default:
                 selectedTab = .home
             }
@@ -419,6 +532,7 @@ struct RootTabView: View {
                         displayDistance: displayDistance,
                         userStepsForDay: { day in self.userSteps(on: day) }
                     )
+                    refreshWidgets(force: true)
                 }
             )
             .tabItem {
@@ -469,8 +583,12 @@ struct RootTabView: View {
                         dailyStepGoal: goal,
                         todaySteps: viewModel.todaySteps
                     )
+                    refreshWidgets(force: true)
                 },
-                onResetProgress: { viewModel.resetCurrentRouteProgress() },
+                onResetProgress: {
+                    viewModel.resetCurrentRouteProgress()
+                    refreshWidgets(force: true)
+                },
                 onDismiss: { showSettings = false }
             )
             .appAppearance()
@@ -490,6 +608,7 @@ struct RootTabView: View {
                             ? "\(active.name)在「\(route.name)」从起点出发"
                             : "\(active.name)来陪你继续走，线路进度不变"
                     }
+                    refreshWidgets(force: true)
                     showCompanionPicker = false
                 },
                 onCancel: { showCompanionPicker = false }
@@ -500,7 +619,9 @@ struct RootTabView: View {
             RouteListSheet(
                 routes: routes,
                 currentRoute: currentRoute,
-                routeSummaries: viewModel.routeSummaries
+                routeSummaries: viewModel.routeSummaries,
+                averageDailyDistance: viewModel.recentAvgDailyDistance,
+                yesterdaySteps: yesterdaySteps
             ) { route in
                 showRoutePicker = false
                 Task {
@@ -592,6 +713,10 @@ struct RootTabView: View {
                 )
             }
         }
+        // 组件与说明页的深链（stepjoy://…）：点桌面组件、锁屏组件都会走到这里。
+        .onOpenURL { url in
+            handleDeepLink(url)
+        }
         // 今日步数变化（HealthKit 监听触发）时立刻重算伙伴进度并校正提醒：走到目标就收掉当晚那条，
         // 不必等到下次回前台/下拉刷新（settle 幂等，不会重复累加）。
         .onChange(of: viewModel.todaySteps) { _, _ in
@@ -601,6 +726,7 @@ struct RootTabView: View {
             OnboardingFlow(
                 routes: routes,
                 yesterdaySteps: yesterdaySteps,
+                averageDailyDistance: viewModel.recentAvgDailyDistance,
                 onRequestHealthAuthorization: {
                     await viewModel.requestHealthAuthorization()
                     await viewModel.syncFromHealth()
@@ -620,11 +746,20 @@ struct RootTabView: View {
                         // 用户选择"暂不授权"时不再弹系统框（授权请求只在引导那一步或首页「去授权」里发生）。
                         await viewModel.syncFromHealth()
                         await runPostSyncTasks()
+                        // 引导刚结束：用户第一次可能立刻去加组件，这里强制写一次快照。
+                        refreshWidgets(force: true)
                         scheduleNotifications()
                     }
                 }
             )
             .appAppearance()
         }
+        // 注意：这个 fullScreenCover 必须放在最后——同一个视图链上挂多个同类 presentation 时，
+        // 只有最后挂载的那个稳定生效（放在引导封面之前会被它顶掉）。
+#if DEBUG
+        .fullScreenCover(isPresented: $debugWidgetPreview) {
+            WidgetDebugPreviewView()
+        }
+#endif
     }
 }

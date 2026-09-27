@@ -50,6 +50,9 @@ struct SideMenuListView: View {
                     Button(action: { onSelectSheet(.features) }) {
                         menuRow(icon: "list.bullet.rectangle.portrait", title: "功能说明", subtitle: "了解「步里」能做什么")
                     }
+                    Button(action: { onSelectSheet(.widgets) }) {
+                        menuRow(icon: "square.grid.2x2", title: "组件说明", subtitle: "桌面与锁屏组件怎么用、能看什么")
+                    }
                     Button(action: { onSelectSheet(.about) }) {
                         menuRow(icon: "info.circle", title: "关于", subtitle: "版本与产品信息")
                     }
