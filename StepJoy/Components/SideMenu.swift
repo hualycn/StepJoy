@@ -211,7 +211,7 @@ private struct HelpContent: View {
             InfoEntry(icon: "iphone.and.arrow.forward", title: "换手机能带走进度吗？",
                       detail: "当前版本进度只保存在本机，暂不支持导出或迁移，换机会从 0 开始，后续版本会考虑加入导出。"),
             InfoEntry(icon: "envelope", title: "怎么反馈问题或建议？",
-                      detail: "菜单 →「反馈与联系」，直接发邮件即可，邮件里会自动带上 App 版本与系统版本。"),
+                      detail: "菜单 →「反馈与联系」，可以发邮件，也可以到小红书主页留言。"),
         ]),
     ]
 
@@ -240,34 +240,15 @@ private struct HelpContent: View {
 // MARK: - 反馈与联系
 
 private struct FeedbackContent: View {
-    @Environment(\.openURL) private var openURL
     @State private var didCopyEmail = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("遇到问题、想加功能，或者只是想聊聊，都欢迎直接发邮件。")
+            Text("遇到问题、想加功能，或者只是想聊聊，都欢迎通过邮箱联系我们。")
                 .font(.themeBody)
-                .foregroundStyle(Theme.Colors.inkSoft)
+                .foregroundStyle(Color.themeSecondaryText)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-
-            Button {
-                if let url = AppInfo.feedbackMailURL {
-                    openURL(url)
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "envelope.fill")
-                    Text("发送邮件反馈")
-                }
-                .font(.themeBody.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color.themeAccentText)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
-            }
-            .buttonStyle(.plain)
 
             Button {
                 UIPasteboard.general.string = AppInfo.supportEmail
@@ -278,18 +259,51 @@ private struct FeedbackContent: View {
                     Text(didCopyEmail ? "邮箱已复制" : "复制邮箱地址")
                 }
                 .font(.themeBody.weight(.semibold))
-                .foregroundStyle(Color.themeAccentText)
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color.themeAccent.opacity(0.12))
+                .padding(.vertical, 14)
+                .background(Color.themeAccentFill)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
             .buttonStyle(.plain)
 
-            Text("设备上没有邮件 App 时，可以复制邮箱手动发送：\(AppInfo.supportEmail)")
+            Text("联系邮箱：\(AppInfo.supportEmail)")
                 .font(.themeCaption)
-                .foregroundStyle(Theme.Colors.inkFaint)
+                .foregroundStyle(Color.themeTertiaryText)
                 .fixedSize(horizontal: false, vertical: true)
+
+            // 关注入口：优先唤起小红书 App，未安装时回退网页版。
+            Button {
+                ExternalAppLauncher.open(
+                    appURL: AppInfo.xiaohongshuAppURL,
+                    fallbackURL: AppInfo.xiaohongshuWebURL
+                )
+            } label: {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: "heart.text.square")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.themeAccentText)
+                        .frame(width: 34, height: 34)
+                        .background(Color.themeAccent.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("在小红书关注我们")
+                            .font(.themeSectionTitle)
+                            .foregroundStyle(Color.themePrimaryText)
+                        Text("新线路预告与使用心得都发在这里")
+                            .font(.themeBody)
+                            .foregroundStyle(Color.themeSecondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.themeTertiaryText)
+                }
+                .padding(14)
+                .background(Color.themeCard)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
+            }
+            .buttonStyle(.plain)
 
             InfoRow(
                 icon: "lightbulb",
@@ -298,8 +312,8 @@ private struct FeedbackContent: View {
             )
             InfoRow(
                 icon: "info.circle",
-                title: "邮件会自动带上",
-                detail: "App 版本与系统版本，便于定位问题；不会包含任何健康数据。"
+                title: "方便我们定位问题",
+                detail: "如果方便，请在邮件里写一下 App 版本（\(AppInfo.version)）与系统版本。"
             )
         }
     }
@@ -336,7 +350,9 @@ private struct FeatureGuideContent: View {
 
 // MARK: - 数据与隐私
 
-private struct PrivacyContent: View {
+/// 数据与隐私内容页。设置页与侧边菜单共用同一份文案，
+/// 因此必须是 internal（c6b2c12 引入；曾被子提交改回 private 导致设置页编译不过）。
+struct PrivacyContent: View {
     private let rows: [InfoEntry] = [
         InfoEntry(icon: "eye", title: "读取范围", detail: "仅读取「步数」与「步行+跑步距离」两类数据，不触碰其他健康信息。"),
         InfoEntry(icon: "internaldrive", title: "本地存储", detail: "线路进度与应用设置仅保存在本机，无账号、无后端。"),
