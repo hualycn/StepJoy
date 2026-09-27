@@ -241,7 +241,7 @@ struct JourneySummaryView: View {
                     .font(.themeFootnote)
                     .foregroundStyle(Color.themeSecondaryText)
                 Spacer(minLength: 0)
-                Text("\(Formatters.percent(summary.percent))%")
+                Text("\(Formatters.percentText(summary.percent))%")
                     .font(.themeFootnote.weight(.semibold))
                     .foregroundStyle(Color.themeAccentText)
                     .monospacedDigit()

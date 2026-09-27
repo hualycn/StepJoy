@@ -118,7 +118,7 @@ struct RouteTab: View {
     private func statsCards(_ route: Route) -> some View {
         HStack(spacing: 10) {
             statCard(
-                value: "\(Formatters.percent(viewModel.overallProgressFraction * 100))%",
+                value: "\(Formatters.percentText(viewModel.overallProgressFraction * 100))%",
                 label: "整体进度",
                 valueColor: Color.themeAccentText
             )
@@ -570,7 +570,7 @@ struct RouteListSheet: View {
                             .background(Color.themeAccent.opacity(0.14))
                             .clipShape(Capsule())
                     }
-                    Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Formatters.percent(percent(for: route)))%")
+                    Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Formatters.percentText(percent(for: route)))%")
                         .font(.themeCaption)
                         .foregroundStyle(Color.themeTertiaryText)
                         .lineLimit(1)
@@ -686,7 +686,7 @@ struct RouteListSheet: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(route.name)，\(meta)，完成 \(Formatters.percent(percent(for: route)))%"
+            "\(route.name)，\(meta)，完成 \(Formatters.percentText(percent(for: route)))%"
             + (isCurrent(route) ? "，当前线路" : "")
         )
         .accessibilityAddTraits(isCurrent(route) ? [.isSelected] : [])
@@ -766,7 +766,7 @@ struct RouteListSheet: View {
         .accessibilityLabel(
             "\(chapter.seriesName) \(chapterBadgeText(chapter)) \(chapter.chapterTitle)，"
             + "\(Formatters.kilometersRounded(chapter.totalDistance)) 公里，"
-            + "完成 \(Formatters.percent(percent(for: chapter)))%"
+            + "完成 \(Formatters.percentText(percent(for: chapter)))%"
             + (isCurrent(chapter) ? "，当前线路" : "")
         )
         .accessibilityAddTraits(isCurrent(chapter) ? [.isSelected] : [])
@@ -779,9 +779,10 @@ struct RouteListSheet: View {
 
     /// 完成度列：百分比 + 细进度条（走完转绿）。
     private func progressColumn(_ route: Route) -> some View {
-        let percentValue = Formatters.percent(percent(for: route))
+        // 用未取整的比例判断"走完"、用一位小数展示：先取整再比较会把 99.9% 也判成走完。
+        let percentValue = percent(for: route)
         return VStack(alignment: .trailing, spacing: 4) {
-            Text("\(percentValue)%")
+            Text("\(Formatters.percentText(percentValue))%")
                 .font(.themeCaption)
                 .monospacedDigit()
                 .foregroundStyle(Color.themeAccentText)

@@ -32,8 +32,18 @@ enum Formatters {
         return String(format: "%.1f km", meters / 1000)
     }
 
+    /// 整数百分比：用于「达成率」这类不需要小数的场景（例如今日目标 124%）。
     static func percent(_ value: Double) -> Int {
         Int(value.rounded())
+    }
+
+    /// 百分比文案（不带 % 号，由调用方拼接）：默认保留一位小数。
+    ///
+    /// 线路进度必须用这个：长线路上走几公里也还是 0.1% 量级，
+    /// 取整会让用户长时间看到"0%"而以为进度没动。达成率这类用 `percent(_:)` 即可。
+    /// 例：0 → "0.0"、12.34 → "12.3"、100 → "100.0"。
+    static func percentText(_ value: Double, decimals: Int = 1) -> String {
+        String(format: "%.\(decimals)f", value)
     }
 
     /// 年月日 时分秒（如 "2026-09-27 20:35:12"）。旅行日记等需要精确到秒的时间展示使用。

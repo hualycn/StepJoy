@@ -400,7 +400,7 @@ struct HomeTab: View {
                 }
 
                 VStack(spacing: 0) {
-                    Text("\(Formatters.percent(routeProgress * 100))%")
+                    Text("\(Formatters.percentText(routeProgress * 100))%")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(Color.themeAccentText)
                         .monospacedDigit()
@@ -412,8 +412,8 @@ struct HomeTab: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 companion == nil
-                ? "本线路你已完成 \(Formatters.percent(routeProgress * 100))%"
-                : "本线路你已完成 \(Formatters.percent(routeProgress * 100))%，\(companionNameText)已完成 \(Formatters.percent(companionProgress * 100))%"
+                ? "本线路你已完成 \(Formatters.percentText(routeProgress * 100))%"
+                : "本线路你已完成 \(Formatters.percentText(routeProgress * 100))%，\(companionNameText)已完成 \(Formatters.percentText(companionProgress * 100))%"
             )
 
             // 图例：把两环颜色与"谁"对应起来，否则两圈颜色接近时读不出归属。

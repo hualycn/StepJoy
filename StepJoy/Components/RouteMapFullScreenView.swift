@@ -322,7 +322,7 @@ struct RouteMapFullScreenView: View {
                     .foregroundStyle(Color.themeSecondaryText)
             }
             Spacer()
-            Text("\(Formatters.percent(overallPercent))%")
+            Text("\(Formatters.percentText(overallPercent))%")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(Color.themeAccent)

@@ -97,7 +97,7 @@ struct JourneyLargeView: View {
 
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 HStack(alignment: .lastTextBaseline, spacing: 0) {
-                    Text("\(Formatters.percent(journey.percent * 100))")
+                    Text("\(Formatters.percentText(journey.percent * 100))")
                         .font(.system(size: WidgetFont.metricHuge, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(WidgetTheme.accentText)
@@ -316,5 +316,5 @@ struct JourneyAccessoryInlineView: View {
 // MARK: - 工具
 
 private func percentText(_ journey: JourneySnapshot) -> String {
-    "\(Formatters.percent(journey.percent * 100))%"
+    "\(Formatters.percentText(journey.percent * 100))%"
 }

@@ -324,7 +324,7 @@ struct RoutePickerMediumView: View {
                 )
             }
 
-            Text("\(Formatters.percent(candidate.percent * 100))%")
+            Text("\(Formatters.percentText(candidate.percent * 100))%")
                 .font(.system(size: WidgetFont.body, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(WidgetTheme.accentText)
