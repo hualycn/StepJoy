@@ -16,6 +16,9 @@ import SwiftUI
 struct CompanionPickerSheet: View {
     /// 当前已启用的伙伴（nil 表示首次选择）；用于回填配置，避免用户重复设置。
     let initial: Companion?
+    /// 用户昨天步数：影子模式的输入门槛。nil 或 0 表示"没有昨天的原始步数记录"，
+    /// 此时不允许选择影子模式（否则伙伴当天无数据、只能原地休息）。
+    let yesterdaySteps: Int?
     let onSelect: (Companion) -> Void
     let onCancel: () -> Void
 
@@ -24,6 +27,7 @@ struct CompanionPickerSheet: View {
     @State private var selectedMode: CompanionMode
     @State private var selectedSteps: Int
     @State private var showShadowHint = false
+    @State private var showShadowUnavailableHint = false
     @State private var showCustomSteps = false
     @State private var customStepsText = ""
 
@@ -31,15 +35,20 @@ struct CompanionPickerSheet: View {
 
     private var isEditing: Bool { initial != nil }
 
+    /// 影子模式是否可选：必须有"昨天读到的原始步数记录且大于 0"。
+    private var canUseShadowMode: Bool { (yesterdaySteps ?? 0) > 0 }
+
     /// 当前选中强度是否为自定义档（不在预设里）。
     private var isCustomSteps: Bool { Companion.isCustomIntensity(selectedSteps) }
 
     init(
         initial: Companion? = nil,
+        yesterdaySteps: Int? = nil,
         onSelect: @escaping (Companion) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.initial = initial
+        self.yesterdaySteps = yesterdaySteps
         self.onSelect = onSelect
         self.onCancel = onCancel
         _selectedType = State(initialValue: initial?.type ?? .fox)
@@ -75,7 +84,12 @@ struct CompanionPickerSheet: View {
                     selectedMode = .shadow
                 }
             } message: {
-                Text("影子模式下，伙伴会走你昨天的步数。建议先使用一天，了解自己的运动节奏后再开启。")
+                Text("影子模式下，伙伴会走你昨天的步数（\(Formatters.steps(yesterdaySteps ?? 0)) 步）。建议先使用一天，了解自己的运动节奏后再开启。")
+            }
+            .alert("昨天没有步数记录", isPresented: $showShadowUnavailableHint) {
+                Button("好", role: .cancel) { }
+            } message: {
+                Text("影子模式要走你昨天的步数，目前还没读到昨天的步数记录（或昨天是 0 步）。先带上手机走一天，明天再来开启吧。")
             }
             .alert("自定义每日强度", isPresented: $showCustomSteps) {
                 TextField("输入步数", text: $customStepsText)
@@ -134,7 +148,7 @@ struct CompanionPickerSheet: View {
         }
     }
 
-    /// 性格：影响伙伴台词语气，以及影子模式下没有昨日数据时的默认强度。
+    /// 性格：影响伙伴台词语气与默认强度档位；影子模式的目标跟着用户昨天的实际步数走，与性格无关。
     /// 此前它由形象硬绑定、界面上却当成配置展示（"活泼好胜 · 固定节奏"），用户看得见却改不了。
     private var personalitySection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -155,9 +169,18 @@ struct CompanionPickerSheet: View {
             sectionLabel("行进模式")
             HStack(spacing: 10) {
                 ForEach(CompanionMode.allCases, id: \.self) { mode in
-                    ModeCard(mode: mode, isSelected: selectedMode == mode) {
+                    ModeCard(
+                        mode: mode,
+                        isSelected: selectedMode == mode,
+                        isEnabled: mode != .shadow || canUseShadowMode,
+                        yesterdaySteps: yesterdaySteps
+                    ) {
                         if mode == .shadow {
-                            showShadowHint = true
+                            if canUseShadowMode {
+                                showShadowHint = true
+                            } else {
+                                showShadowUnavailableHint = true
+                            }
                         } else {
                             selectedMode = mode
                         }
@@ -302,25 +325,35 @@ private struct PersonalityCard: View {
 private struct ModeCard: View {
     let mode: CompanionMode
     let isSelected: Bool
+    /// 能否选择该模式。影子模式需要有"昨天读到的原始步数记录且 > 0"。
+    let isEnabled: Bool
+    /// 用户昨天步数（影子模式文案里带上具体数值）。
+    let yesterdaySteps: Int?
     let onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
+        Button {
+            onTap()
+        } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(mode.title)
                         .font(.themeBody.weight(.semibold))
-                        .foregroundStyle(Color.themePrimaryText)
+                        .foregroundStyle(isEnabled ? Color.themePrimaryText : Color.themeTertiaryText)
                     Spacer(minLength: 0)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 14))
                             .foregroundStyle(Color.themeAccentText)
+                    } else if !isEnabled {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.themeTertiaryText)
                     }
                 }
-                Text(mode == .fixed ? "按固定步数每天行进" : "走你昨天的步数")
+                Text(subtitle)
                     .font(.themeCaption)
-                    .foregroundStyle(Color.themeSecondaryText)
+                    .foregroundStyle(isEnabled ? Color.themeSecondaryText : Color.themeTertiaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -333,7 +366,18 @@ private struct ModeCard: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(mode.title)，\(mode == .fixed ? "按固定步数每天行进" : "走你昨天的步数")")
+        .accessibilityLabel("\(mode.title)，\(subtitle)")
+    }
+
+    /// 模式说明：影子模式有数据时直接显示昨天步数，数据不足时说明为什么不能选。
+    private var subtitle: String {
+        switch mode {
+        case .fixed:
+            return "按固定步数每天行进"
+        case .shadow:
+            guard isEnabled else { return "昨天没有步数记录，暂不可选" }
+            return "走你昨天的步数（\(Formatters.steps(yesterdaySteps ?? 0)) 步）"
+        }
     }
 }
 

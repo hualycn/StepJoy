@@ -45,22 +45,29 @@ enum Theme {
         })
         /// 页面背景：极淡的暖色。白色卡片因此能在页面上自然"浮"起来，不必再靠第二种卡片底色分层。
         /// 底色比初版再浅一档：大面积铺色时饱和度越高越容易显脏，浅到接近白纸才能让白卡与暖块都站得住。
+        ///
+        /// 深色模式：浅色模式靠"白卡 + 投影"分层，而深色模式下投影压在同色底上等于没有，
+        /// 页底与卡片只要亮度接近，卡片边界就会整个消失（旧值 #211B14 / #241C16 的相对亮度比仅 1.02）。
+        /// 因此深色模式改成"页面压深、卡片抬亮"：页底 #191510，卡片 #32281E，相对亮度比约 1.26，
+        /// 与系统深色分组列表的分层量级一致（#121212 / #1E1E1E 约 1.25），不靠描边也能看出卡片边界。
         static let background = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.130, green: 0.105, blue: 0.078, alpha: 1)
+                ? UIColor(red: 0.098, green: 0.082, blue: 0.063, alpha: 1)
                 : UIColor(hex: 0xfef6ec)
         })
         /// 卡片/面板背景：白色。层级靠间距与投影区分，内容页不再出现两种卡片底色。
+        /// 深色模式：比页底亮约一档（见 background 的说明），保证卡片边界清晰。
         static let panel = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.141, green: 0.110, blue: 0.086, alpha: 1)
+                ? UIColor(red: 0.196, green: 0.157, blue: 0.118, alpha: 1)
                 : UIColor.white
         })
         /// 暖色强调卡片背景：用于嵌入白色卡片或页面上的"暖块"（如线路页端点框、伙伴页强调卡）。
         /// 底色改为淡橙后，这里必须比页面底色更深一档，否则强调卡会和背景糊在一起。
+        /// 深色模式：必须比普通卡片再亮一档，否则强调卡与普通卡糊在一起（跟随卡片一起抬高）。
         static let cardWarm = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.220, green: 0.165, blue: 0.125, alpha: 1)
+                ? UIColor(red: 0.300, green: 0.230, blue: 0.175, alpha: 1)
                 : UIColor(hex: 0xffe7d3)
         })
         /// 主要文字
@@ -76,15 +83,17 @@ enum Theme {
                 : UIColor(hex: 0x616d79)
         })
         /// 三级文字（最小号说明）：比次要文字更淡，形成三级层次。
+        /// 深色模式改用中性 58% 灰：卡片抬亮后，原来的 darkGray 压在卡片上只剩约 1.9:1，说明文字会看不清。
         static let inkFaint = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor.darkGray
+                ? UIColor(white: 0.58, alpha: 1)
                 : UIColor(hex: 0x7f8b97)
         })
         /// 进度轨道/分割线：跟着暖色底走，避免冷灰在白卡与暖底之间跳色。
+        /// 深色模式：比卡片再亮一档，分隔线与进度轨道落在卡片上才看得见。
         static let track = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.270, green: 0.227, blue: 0.192, alpha: 1)
+                ? UIColor(red: 0.310, green: 0.255, blue: 0.210, alpha: 1)
                 : UIColor(hex: 0xf1e3d5)
         })
         /// 未选中卡片的淡填充：选择器/设置里的"未选中"状态统一用它。

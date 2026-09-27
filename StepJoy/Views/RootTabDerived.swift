@@ -48,44 +48,32 @@ struct MilestoneBannerContent: Equatable {
 
 /// 伙伴在界面上的位置派生值（当前线路的距离与虚拟坐标）。
 struct CompanionDisplay {
-    let companion: Companion?
     let route: Route?
     /// 与 `routeNodeDistances` 对齐的节点坐标（与底图坐标系一致）。
     let routeCoordinates: [(latitude: Double?, longitude: Double?)]
     let routeNodeDistances: [Double]
     /// 伙伴在当前线路的进度记录；nil 表示伙伴尚未在这条线路上起步。
     let progress: CompanionRouteProgress?
-    /// 用户昨天步数（影子模式目标）；nil 表示无数据，由计算器回退默认强度。
-    let userYesterdaySteps: Int?
     private let service: CompanionProgressService
 
     init(
-        companion: Companion?,
         route: Route?,
         routeCoordinates: [(latitude: Double?, longitude: Double?)],
         routeNodeDistances: [Double],
         progress: CompanionRouteProgress?,
-        userYesterdaySteps: Int?,
         service: CompanionProgressService
     ) {
-        self.companion = companion
         self.route = route
         self.routeCoordinates = routeCoordinates
         self.routeNodeDistances = routeNodeDistances
         self.progress = progress
-        self.userYesterdaySteps = userYesterdaySteps
         self.service = service
     }
 
-    /// 伙伴当前距离（历史累计 + 今日渐进）。
+    /// 伙伴当前位置（米）：直接取结算落库的位置，不再按时间投影。
     var distance: Double {
-        guard let companion, let route else { return 0 }
-        return service.currentDistance(
-            for: companion,
-            routeProgress: progress,
-            route: route,
-            userYesterdaySteps: userYesterdaySteps
-        )
+        guard let route else { return 0 }
+        return service.currentDistance(routeProgress: progress, route: route)
     }
 
     /// 伙伴在线路上的虚拟坐标（供地图标记显示）。

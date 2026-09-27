@@ -326,7 +326,11 @@ final class MainViewModel {
     /// 伙伴线路进度去重：同一 (伙伴, 线路) 只保留一条记录。
     ///
     /// 查询侧取的是 `.first`，一旦存在重复行（历史异常或并发插入），命中 0 里程的那条就会表现成
-    /// "伙伴忽然回到起点"、地图上标记消失。保留"走过更多里程"的那条，其次保留更新更晚的。
+    /// "伙伴忽然回到起点"、地图上标记消失。
+    ///
+    /// 保留规则必须是"结算锚点更新（更近）的那条"，其次取 updatedAt 更晚的：
+    /// 早先按"里程更大"保留，于是用户把伙伴"回到起点/拉回中间"之后，
+    /// 去重又会把那条被淘汰的旧记录（里程更大）挑出来，等于把位置改了回去。
     private func deduplicateCompanionProgress() {
         guard let all = try? modelContext.fetch(FetchDescriptor<CompanionRouteProgress>()) else { return }
         var bestByPair: [String: CompanionRouteProgress] = [:]
@@ -338,8 +342,10 @@ final class MainViewModel {
                 bestByPair[key] = record
                 continue
             }
-            let isBetter = record.totalDistance > current.totalDistance
-                || (record.totalDistance == current.totalDistance && record.updatedAt > current.updatedAt)
+            let recordAnchor = record.settledAt ?? record.updatedAt
+            let currentAnchor = current.settledAt ?? current.updatedAt
+            let isBetter = recordAnchor > currentAnchor
+                || (recordAnchor == currentAnchor && record.updatedAt > current.updatedAt)
             if isBetter {
                 toDelete.append(current)
                 bestByPair[key] = record
@@ -452,6 +458,8 @@ final class MainViewModel {
     /// 重置当前线路的累计进度：里程与步数清零，重新从起点开始。
     ///
     /// 只影响用户自己的进度；伙伴在这条线路上的位置与旅行日记都不受影响。
+    /// 但伙伴的**超越基准**必须一起清掉：用户回到起点后伙伴自然领先，
+    /// 若沿用旧基准，下一次检测会把"伙伴本来就在前面"当成一次新超越，弹出"伙伴超过你"的误报。
     /// - Returns: 是否真的完成了重置（未选择线路、或保存失败时返回 false）。
     @discardableResult
     func resetCurrentRouteProgress() -> Bool {
@@ -464,6 +472,7 @@ final class MainViewModel {
         do {
             try store.saveProgress(progress)
             currentProgress = progress
+            clearCompanionOvertakeBaseline(for: route)
             recompute()
             buildSummaries()
             return true
@@ -471,6 +480,21 @@ final class MainViewModel {
             errorMessage = describe(error)
             return false
         }
+    }
+
+    /// 清空当前激活伙伴在这条线路上的超越基准（静默重建，不产生事件）。
+    private func clearCompanionOvertakeBaseline(for route: Route) {
+        guard let companions = try? modelContext.fetch(FetchDescriptor<Companion>()),
+              let active = companions.first(where: { $0.isActive }),
+              let progresses = try? modelContext.fetch(FetchDescriptor<CompanionRouteProgress>())
+        else { return }
+
+        var changed = false
+        for progress in progresses where progress.companion.id == active.id && progress.route.id == route.id {
+            progress.lastOvertakeLeaderRaw = nil
+            changed = true
+        }
+        if changed { modelContext.saveAndLog() }
     }
 
     private func buildSummaries() {
@@ -523,6 +547,66 @@ final class MainViewModel {
                 authorizationDenied = true
             }
         }
+    }
+
+    // MARK: - 按天查询用户步数（含"是否读到"）
+
+    /// 查询某一天用户实际步数。
+    ///
+    /// 口径：**nil 表示没读到数据**，0 是有效数据（用户那天确实几乎没动）。
+    /// 伙伴的影子模式与"影子模式可选门槛"都依赖这个区分：
+    /// 没读到 → 伙伴当天休息（目标 0）且允许数据到齐后重结算；读到 0 → 同样休息但不算"数据不足"。
+    /// - Parameter day: 目标自然日（任意日期，不限于近 7 天）。
+    func userSteps(on day: Date) -> Int? {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) {
+            return authorizationDenied ? nil : todaySteps
+        }
+        return dailyRecord(for: day, calendar: calendar)?.steps
+    }
+
+    /// 从每日缓存里取某一天的记录（同一天多条历史脏数据时取最早一条）。
+    private func dailyRecord(for day: Date, calendar: Calendar) -> DailyStepRecord? {
+        let start = calendar.startOfDay(for: day)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        let descriptor = FetchDescriptor<DailyStepRecord>(
+            predicate: #Predicate { record in
+                record.date >= start && record.date < end
+            },
+            sortBy: [SortDescriptor(\.date)]
+        )
+        return (try? modelContext.fetch(descriptor))?.first
+    }
+
+    /// 补齐缺失的每日步数缓存。
+    ///
+    /// 影子模式结算需要 [结算锚点 − 1 天, 今天] 的缺口天数据，而锚点可能是很多天前，
+    /// 因此这里**不设天数上限**：逐天查 HealthKit，能读到就写缓存（读不到就保持缺失，下次再试）。
+    /// 只处理今天之前的日子：今天由实时值（todaySteps）代表，不写缓存。
+    func loadDailyStepRecords(days: [Date]) async {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let missingDays = days
+            .map { calendar.startOfDay(for: $0) }
+            .filter { $0 < today && dailyRecord(for: $0, calendar: calendar) == nil }
+        guard !missingDays.isEmpty else { return }
+
+        for day in Set(missingDays).sorted() {
+            guard let snapshot = await fetchDailySnapshot(for: day, calendar: calendar) else { continue }
+            let daysAgo = calendar.dateComponents([.day], from: day, to: today).day ?? 0
+            let isFinalized = daysAgo >= Self.dailyFinalizeThresholdDays
+            upsertDailyRecord(date: day, snapshot: snapshot, cached: nil, isFinalized: isFinalized)
+            // 落在近 7 天窗口里的日子同步给图表，避免"图表和结算读到不同的值"。
+            if let index = weeklyData.firstIndex(where: { calendar.isDate($0.date, inSameDayAs: day) }) {
+                weeklyData[index] = DailyStepRecord(
+                    date: day,
+                    steps: snapshot.steps,
+                    distance: snapshot.distance,
+                    isFinalized: isFinalized
+                )
+            }
+        }
+        modelContext.saveAndLog()
     }
 
     // MARK: - 历史数据节流

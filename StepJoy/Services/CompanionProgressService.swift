@@ -2,10 +2,17 @@
 //  CompanionProgressService.swift
 //  StepJoy
 //
-//  职责：伙伴进度领域服务（进度查询 / 跨天累加 / 位置调整 / 节点到达 / 超越检测与日记生成），
-//       收敛原 RootTabView 的业务逻辑，View 层只做事件转发。
-//  依赖：SwiftData、CompanionRouteProgress、OvertakeDetector、DiaryGenerator、NotificationScheduler。
+//  职责：伙伴进度领域服务（结算 settle / 起步切入 / 启用与换形象 / 位置调整 / 节点到达 /
+//       超越检测与日记生成），收敛原先散在 View 层的业务逻辑，View 只做事件转发。
+//  依赖：SwiftData、CompanionRouteProgress、CompanionProgressCalculator、OvertakeDetector、
+//       DiaryGenerator、NotificationScheduler。
 //  被谁使用：RootTabView（经 AppContainer 组装注入）。
+//
+//  结算口径（settle）：
+//  1. 跨天：把 [settledAt, 今天 0 点) 的历史段按逐日 6:00–22:00 窗口结清加进位置，重置今日字段；
+//  2. 今日量 = prior + 目标步数 × 0.7 × (daySegmentStart → now 落在 6:00–22:00 的时长比例)；
+//  3. delta = 今日量 − todayMovement，位置只加这个差（"重算取差"），因此 settle 天然幂等；
+//  4. 到终点（position ≥ 全程）完全停走：位置不再增长、今日量冻结，跨天仍推进 settledAt 并把今日量归零。
 //
 
 import Foundation
@@ -26,7 +33,7 @@ struct CompanionProgressService {
 
     // MARK: - 查询
 
-    /// 查找伙伴在某条线路上的历史累计进度。
+    /// 查找伙伴在某条线路上的进度记录。
     func progress(companion: Companion, route: Route, context: ModelContext) -> CompanionRouteProgress? {
         let companionID = companion.id
         let routeID = route.id
@@ -41,13 +48,14 @@ struct CompanionProgressService {
 
     /// 确保伙伴在某条线路上有一条独立的进度记录，不存在则新建并立即落库。
     ///
-    /// 新建记录的 `startedAt` 为调用时刻，即这条线路的今日渐进从此刻起算——
-    /// 首次切到（或首次踏上）一条全新线路时伙伴从 0 开始，不会带上当天已经过去的时间。
+    /// 新建记录以当下为结算锚点、今日段从 max(今天 6:00, now) 起算：
+    /// 首次切到（或首次踏上）一条全新线路时伙伴从 0 开始，不会凭空带上当天已经过去的那段时间。
     @discardableResult
     func ensureProgress(
         companion: Companion,
         route: Route,
-        context: ModelContext
+        context: ModelContext,
+        now: Date = .now
     ) -> CompanionRouteProgress {
         if let existing = progress(companion: companion, route: route, context: context) {
             return existing
@@ -55,57 +63,240 @@ struct CompanionProgressService {
         let created = CompanionRouteProgress(
             totalSteps: 0,
             totalDistance: 0,
-            startedAt: .now,
+            updatedAt: now,
+            todayMovement: 0,
+            settledAt: now,
+            daySegmentStart: activeSegmentStart(for: now),
+            todayMovementPrior: 0,
+            todayTargetSteps: nil,
+            todayTargetResolved: false,
             companion: companion,
             route: route
         )
         context.insert(created)
-        // 立即落库：同一次启动里 rollover / 节点检查 / 位置调整会连续调用本方法，
+        // 立即落库：同一次启动里 settle / 节点检查 / 位置调整会连续调用本方法，
         // 只有落库后才能保证后续查询拿到的是同一条记录，不会插入重复进度。
         context.saveAndLog()
         return created
     }
 
-    /// 伙伴当前累计距离（历史累计 + 今日渐进），委托纯计算器。
-    func currentDistance(
-        for companion: Companion,
-        routeProgress: CompanionRouteProgress?,
+    /// 伙伴当前在这条线路上的位置（米），委托纯计算器（只读落库值，不投影）。
+    func currentDistance(routeProgress: CompanionRouteProgress?, route: Route) -> Double {
+        CompanionProgressCalculator().currentDistance(routeProgress: routeProgress, route: route)
+    }
+
+    // MARK: - 结算
+
+    /// 结算伙伴在某条线路上的进度（幂等）。
+    ///
+    /// 同时承担三件事：
+    /// 1. 跨天：把 [settledAt, 今天 0 点) 的历史段按逐日活跃窗口结清加进位置，并重置今日字段
+    ///    （prior = 0、todayMovement = 0、今日段起点 = max(今天 6:00, now)）；
+    /// 2. 解析今日目标：影子模式读不到昨天记录时目标为 0 且保持"未解析"，数据到齐后当天可重结算；
+    /// 3. 用"重算取差"推进位置：只把（今日量 − todayMovement）加进位置，所以重复调用不会重复累加。
+    ///
+    /// - Parameter userStepsForDay: 查某一天用户步数的闭包（影子模式解析/逐日结清用）；
+    ///   返回 nil 表示**没读到**数据（区别于读到 0 步）。
+    @discardableResult
+    func settle(
+        context: ModelContext,
+        companion: Companion,
         route: Route,
-        userYesterdaySteps: Int? = nil
-    ) -> Double {
-        CompanionProgressCalculator().currentDistance(
-            for: companion,
-            routeProgress: routeProgress,
-            route: route,
-            userYesterdaySteps: userYesterdaySteps
+        now: Date = .now,
+        userStepsForDay: ((Date) -> Int?)? = nil
+    ) -> CompanionRouteProgress {
+        let progress = ensureProgress(companion: companion, route: route, context: context, now: now)
+        let calculator = CompanionProgressCalculator()
+        let calendar = Calendar.current
+        let totalDistance = max(route.totalDistance, 0)
+        let todayStart = calendar.startOfDay(for: now)
+        let todaySegmentStart = activeSegmentStart(for: now)
+
+        var position = progress.totalDistance
+        var todayMovement = progress.todayMovement ?? 0
+        var prior = progress.todayMovementPrior ?? 0
+        var segmentStart = progress.daySegmentStart
+
+        // 1. 跨天结清：只补"实际发生"的历史段（[锚点, 今天 0 点)），今天的部分由今日段重算。
+        //    旧记录（本字段引入前）没有 settledAt，退回用 updatedAt 当锚点——
+        //    旧口径的跨天累加本来就以 updatedAt 为基准，这样迁移后不会凭空漏掉若干天。
+        let anchor = progress.settledAt ?? progress.updatedAt
+        if anchor < todayStart {
+            position += calculator.accruedMetersAcrossDays(
+                from: anchor,
+                to: todayStart,
+                targetStepsForDay: { day in
+                    calculator.fullDayTargetSteps(for: companion, day: day, userStepsForDay: userStepsForDay)
+                }
+            )
+            todayMovement = 0
+            prior = 0
+            segmentStart = nil
+        }
+
+        // 旧记录（今日段字段引入前）没有记录段起点：放弃投影，今日从当下（或今天 6:00）起算。
+        if segmentStart == nil {
+            segmentStart = todaySegmentStart
+            prior = 0
+            todayMovement = 0
+        }
+        let resolvedSegmentStart = segmentStart ?? todaySegmentStart
+
+        // 2. 解析今日目标：影子模式取"用户昨天的步数"，读不到记录时目标 0（当天休息）且标记未解析。
+        let shadowSource = calendar.date(byAdding: .day, value: -1, to: todayStart)
+        let yesterdaySteps = shadowSource.flatMap { userStepsForDay?($0) }
+        let targetSteps = calculator.todayTargetSteps(for: companion, userYesterdaySteps: yesterdaySteps)
+        let targetResolved = companion.mode == .fixed || yesterdaySteps != nil
+
+        // 3. 今日量 = prior + 目标 × 0.7 × 今日段活跃窗口比例（数据到齐后重算也不会重复累加）。
+        let todayAmount = prior + calculator.accruedMeters(
+            targetSteps: targetSteps,
+            from: resolvedSegmentStart,
+            to: now
         )
+
+        // 4. 推进位置：到终点（position ≥ 全程）完全停走——位置不增长、今日量冻结。
+        if totalDistance > 0, position >= totalDistance {
+            // 到终点：什么都不加（跨天时上面已把今日量归零）。
+        } else {
+            position = min(max(position + (todayAmount - todayMovement), 0), totalDistance)
+            todayMovement = todayAmount
+        }
+
+        progress.totalDistance = position
+        progress.totalSteps = steps(for: position)
+        progress.todayMovement = todayMovement
+        progress.todayMovementPrior = prior
+        progress.daySegmentStart = resolvedSegmentStart
+        progress.todayTargetSteps = targetSteps
+        progress.todayTargetResolved = targetResolved
+        progress.settledAt = now
+        progress.updatedAt = now
+        context.saveAndLog()
+        return progress
+    }
+
+    /// 目标/模式变更后的"重定今日段"：先按旧目标结算，再把已计入的今日量沉淀为 prior，
+    /// 新目标只影响之后的时段（当日按分段推进，位置不跳）。
+    ///
+    /// 调用顺序：`prepareForTargetChange` → 写入新目标 → 下次 settle 自动按新目标解析。
+    /// - Returns: 该线路的进度记录（settle 之后的同一条记录）。
+    @discardableResult
+    func prepareForTargetChange(
+        context: ModelContext,
+        companion: Companion,
+        route: Route,
+        now: Date = .now,
+        userStepsForDay: ((Date) -> Int?)? = nil
+    ) -> CompanionRouteProgress {
+        let progress = settle(
+            context: context,
+            companion: companion,
+            route: route,
+            now: now,
+            userStepsForDay: userStepsForDay
+        )
+        reanchorTodaySegment(context: context, companion: companion, route: route, now: now)
+        return progress
+    }
+
+    /// 把今日段重定到当下：已计入的今日量沉淀为 prior，今日目标标记为待重新解析。
+    ///
+    /// 这是"改目标只影响之后"的关键一步——不重定段的话，新目标会按整段重算，
+    /// 表现为"中午改了强度、位置立刻跳一下"。
+    func reanchorTodaySegment(
+        context: ModelContext,
+        companion: Companion,
+        route: Route,
+        now: Date = .now
+    ) {
+        let progress = ensureProgress(companion: companion, route: route, context: context, now: now)
+        progress.todayMovementPrior = progress.todayMovement ?? 0
+        progress.daySegmentStart = activeSegmentStart(for: now)
+        progress.todayTargetResolved = false
+        progress.settledAt = now
+        progress.updatedAt = now
+        context.saveAndLog()
     }
 
     // MARK: - 启用 / 起步
 
-    /// 启用（或更换）伙伴：同一形象的伙伴已存在时复用它——保留既有进度与旅行日记，
-    /// 只更新行进设置；否则插入新伙伴。同时保证全局只有一个激活伙伴（Companion.isActive），
-    /// 并把激活项写回全局状态。
+    /// 启用（或更换）伙伴。
     ///
-    /// 这段逻辑原先在 RootTabView 里，属于业务而不是布局，因此下沉到这里。
-    /// - Returns: 最终生效的伙伴实例（复用已有伙伴时为原有实例）。
+    /// - 同一个伙伴改模式/强度：先按旧目标结算，再把今日段重定到当下（只影响之后）；
+    /// - 换形象（类型不同）：只是换"皮"（页面展现与伙伴话术）。伙伴的运动数据每条线路只有一份，
+    ///   所有形象共用，因此这里先把旧形象结算到当下，再把**记录归属**改到新形象即可——
+    ///   不复制、不新建，也不会出现同一条线路两份数据；
+    ///   旅行日记与超越记录仍留在原形象，不迁移；
+    /// - 全局只有一个激活伙伴（Companion.isActive），并把激活项写回全局状态。
+    /// - Returns: 最终生效的伙伴实例。
     @discardableResult
     func activate(
         candidate: Companion,
         existingCompanions: [Companion],
         appState: AppState?,
-        context: ModelContext
+        context: ModelContext,
+        route: Route? = nil,
+        userStepsForDay: ((Date) -> Int?)? = nil,
+        now: Date = .now
     ) -> Companion {
+        let previous = appState?.currentCompanion ?? existingCompanions.first { $0.isActive }
         let existing = existingCompanions.first { $0.type == candidate.type }
-        if let existing {
-            existing.personality = candidate.personality
-            existing.mode = candidate.mode
-            existing.dailySteps = candidate.dailySteps
-        } else {
-            context.insert(candidate)
+        let target = existing ?? candidate
+        let isAppearanceSwitch = previous.map { $0.id != target.id } ?? false
+        // 目标（模式/强度）真的变了才需要重定今日段；没变时保持原有分段，今日数据一动不动。
+        let didChangeTarget = previous == nil
+            || previous?.mode != candidate.mode
+            || previous?.dailySteps != candidate.dailySteps
+
+        // 换目标/换模式/换形象都必须"先按旧目标 settle"：已经走过的部分不重算、不跳变。
+        if let route, let previous, previous.id == target.id {
+            // 同一个伙伴改配置：先按旧目标结算，再重定今日段，随后才写入新目标。
+            prepareForTargetChange(
+                context: context,
+                companion: target,
+                route: route,
+                now: now,
+                userStepsForDay: userStepsForDay
+            )
+        } else if let route, let previous, isAppearanceSwitch {
+            settle(context: context, companion: previous, route: route, now: now, userStepsForDay: userStepsForDay)
         }
 
-        let target = existing ?? candidate
+        if existing == nil {
+            context.insert(candidate)
+        }
+        if let previous, isAppearanceSwitch {
+            transferProgressRecords(from: previous, to: target, context: context)
+            // 归属变更先落库：后面的 settle / ensureProgress 才能稳定查到这条记录。
+            context.saveAndLog()
+        }
+
+        target.personality = candidate.personality
+        target.mode = candidate.mode
+        target.dailySteps = candidate.dailySteps
+
+        // 新目标的节奏从当下开始：已计入的今日量沉淀为 prior，位置与今日数据都不跳。
+        if let route {
+            if didChangeTarget {
+                // 1) 重定今日段：已计入的部分沉淀为 prior，新目标只影响之后；
+                // 2) 立刻按新目标结算一次：让落库的今日目标马上就是新值。
+                //    少了第 2 步的话，界面会一直读到上一位伙伴/上一次配置的旧目标，
+                //    看起来像"换了伙伴但目标没变"，要等下一次同步才纠正。
+                reanchorTodaySegment(context: context, companion: target, route: route, now: now)
+                settle(
+                    context: context,
+                    companion: target,
+                    route: route,
+                    now: now,
+                    userStepsForDay: userStepsForDay
+                )
+            } else {
+                // 目标没变：只保证这条线路上有记录，位置与今日段保持原样（不重新起算）。
+                ensureProgress(companion: target, route: route, context: context, now: now)
+            }
+        }
+
         for companion in existingCompanions where companion.id != target.id {
             companion.isActive = false
         }
@@ -115,63 +306,48 @@ struct CompanionProgressService {
         return target
     }
 
-    /// 伙伴在（新的）线路上起步：确保 (伙伴, 线路) 有独立的进度记录。
-    /// 新建记录时以当下为起点，因此伙伴在这条线路上从 0 开始累计，不会带上别的线路的进度。
-    func start(companion: Companion?, route: Route?, context: ModelContext) {
-        guard let companion, let route else { return }
-        ensureProgress(companion: companion, route: route, context: context)
+    /// 换形象：把"线路运动数据"的归属从旧形象改到新形象（同一条线路始终只有一份记录）。
+    ///
+    /// 换形象不改运动数据本身：位置、今日实际运动、今日目标段、节点与超越基准都原样保留，
+    /// 只是换了个形象在读它。若新形象此前留下过这条线路的旧记录，则以当前正在用的这份为准，
+    /// 删掉那条过期的，保证"每条线路一条数据"。
+    private func transferProgressRecords(
+        from source: Companion,
+        to target: Companion,
+        context: ModelContext
+    ) {
+        // 先快照：循环里会把记录的归属改走，不能一边遍历关系数组一边改它。
+        let records = source.progresses
+        for record in records {
+            let route = record.route
+            // 新形象此前用过这条线路时留下的旧记录：已被当前这份取代，直接删掉。
+            if let stale = progress(companion: target, route: route, context: context) {
+                context.delete(stale)
+            }
+            record.companion = target
+        }
     }
 
-    // MARK: - 跨天累加
-
-    /// 伙伴进度跨天累加：上次更新不是今天时，把缺失天数的完整进度累加进历史累计，
-    /// 并初始化进度记录（如不存在）。
+    /// 伙伴在（新的）线路上起步：确保 (伙伴, 线路) 有独立进度记录，并把结算锚点推到当下。
     ///
-    /// 口径说明：伙伴每天走满自己的目标，因此跨天时按整日补齐历史累计，这与展示口径自洽——
-    /// `currentDistance` 在当天按活跃时段（6:00–22:00）比例渐进，到 22:00 已显示为整整一天的量，
-    /// 次日跨天补齐整天不会产生跳变。
-    /// 目标步数的口径必须与当天展示一致：固定节奏用 `companion.dailySteps`，
-    /// 影子模式用"用户当天对应的步数"（见 `CompanionProgressCalculator.fullDayTargetSteps`，
-    /// 早先这里一律用 `dailySteps`，影子模式下会和当天展示越走越对不上）。
-    /// 手动调整位置（updatePosition）会把 updatedAt 重置为当下，跨天以新的基准继续累加。
-    /// `startedAt` 只在该线路尚未有记录时（或手动调整位置时）重置：跨天后它已早于当天，
-    /// 今日渐进自然回到当天 6:00 起算，多条线路各自独立累加、互不影响。
-    /// - Parameter userStepsForDay: 查询某一天用户实际步数的闭包（影子模式补齐用）。
-    func rolloverProgressIfNeeded(
-        context: ModelContext,
-        companion: Companion,
-        route: Route,
-        userStepsForDay: ((Date) -> Int?)? = nil
-    ) {
+    /// 切入即起算：切走期间这条线路冻结（不做跨天补齐），切入后今日量只从切入时刻起算；
+    /// 已经计入的今日量沉淀为 prior，因而不会被重复计入，也不会丢失。
+    func start(companion: Companion?, route: Route?, context: ModelContext, now: Date = .now) {
+        guard let companion, let route else { return }
+        let progress = ensureProgress(companion: companion, route: route, context: context, now: now)
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
+        let todayStart = calendar.startOfDay(for: now)
 
-        let progress = ensureProgress(companion: companion, route: route, context: context)
-
-        let lastUpdateDay = calendar.startOfDay(for: progress.updatedAt)
-        guard lastUpdateDay < today else { return }
-
-        // 计算跨天天数，累加每天的完整进度
-        let daysBetween = calendar.dateComponents([.day], from: lastUpdateDay, to: today).day ?? 0
-        guard daysBetween > 0 else { return }
-
-        // 逐日补齐：影子模式下每一天的目标步数可能不同（跟着用户走），不能拿同一个档位乘天数。
-        let calculator = CompanionProgressCalculator()
-        var addedSteps = 0
-        var addedDistance = 0.0
-        for offset in 0..<daysBetween {
-            let day = calendar.date(byAdding: .day, value: offset, to: lastUpdateDay) ?? lastUpdateDay
-            let steps = calculator.fullDayTargetSteps(
-                for: companion,
-                day: day,
-                userStepsForDay: userStepsForDay
-            )
-            addedSteps += steps
-            addedDistance += Double(steps) * CompanionProgressCalculator.metersPerStep
+        if let settledAt = progress.settledAt, calendar.startOfDay(for: settledAt) < todayStart {
+            // 跨天切入：今天重新开始，昨天的今日量归零。
+            progress.todayMovement = 0
+            progress.todayMovementPrior = 0
         }
-        progress.totalDistance += addedDistance
-        progress.totalSteps += addedSteps
-        progress.updatedAt = Date()
+        progress.todayMovementPrior = progress.todayMovement ?? 0
+        progress.daySegmentStart = activeSegmentStart(for: now)
+        progress.todayTargetResolved = false
+        progress.settledAt = now
+        progress.updatedAt = now
         context.saveAndLog()
     }
 
@@ -179,31 +355,59 @@ struct CompanionProgressService {
 
     /// 手动调整伙伴在线路上的位置（CompanionPositionSheet 确认回调）。
     ///
-    /// 设定值直接写为该线路的历史累计，并把今日渐进的起点（`startedAt`）重置为当下：
-    /// 显示值 = 历史累计 + 今日渐进，重置起点后今日渐进归零，
-    /// 因此「确认后界面显示值 == 用户设定值」——把伙伴放回起点就是 0，
-    /// 之后它再从设定位置继续往前推进。
-    /// - Parameter displayDistance: 界面上看到的伙伴位置（历史累计 + 今日渐进）。
+    /// 口径：先结算（把该结算的运动量落进位置），再**只写 position**——今日数据保持不变；
+    /// 只有"从终点拉回中间"例外：今日量归零、今日段从拉回那一刻重算。
+    /// 手动调整不产生任何事件：超越基准置 nil 静默重建；节点基准单调不回退（不补发也不撤销日记）。
+    /// - Parameter displayDistance: 界面上看到的伙伴位置（米）。
     func updatePosition(
         context: ModelContext,
         companion: Companion,
         route: Route,
-        displayDistance: Double
+        displayDistance: Double,
+        now: Date = .now,
+        userStepsForDay: ((Date) -> Int?)? = nil
     ) {
-        let progress = ensureProgress(companion: companion, route: route, context: context)
+        let progress = settle(
+            context: context,
+            companion: companion,
+            route: route,
+            now: now,
+            userStepsForDay: userStepsForDay
+        )
 
-        let baseDistance = min(max(displayDistance, 0), route.totalDistance)
-        progress.totalDistance = baseDistance
-        progress.totalSteps = Int((baseDistance / CompanionProgressCalculator.metersPerStep).rounded())
-        progress.startedAt = .now
-        progress.updatedAt = .now
+        let wasAtEnd = route.totalDistance > 0 && progress.totalDistance >= route.totalDistance
+        let clamped = min(max(displayDistance, 0), max(route.totalDistance, 0))
+        progress.totalDistance = clamped
+        progress.totalSteps = steps(for: clamped)
+
+        if wasAtEnd, clamped < route.totalDistance {
+            // 从终点拉回中间：今日从拉回那一刻从零重算。
+            progress.todayMovement = 0
+            progress.todayMovementPrior = 0
+            progress.daySegmentStart = activeSegmentStart(for: now)
+            progress.todayTargetResolved = false
+        }
+
+        // 手动调整位置不产生任何事件：超越基准静默重建，节点基准单调不回退。
+        progress.lastOvertakeLeaderRaw = nil
+        let segments = route.segments.sorted { $0.order < $1.order }
+        if !segments.isEmpty {
+            let index = ProgressCalculator().calculate(
+                distance: clamped,
+                nodeDistances: segments.map(\.distanceFromStart)
+            ).prevIndex ?? 0
+            progress.lastReachedNodeIndex = max(progress.lastReachedNodeIndex ?? 0, index)
+        }
+
+        progress.settledAt = now
+        progress.updatedAt = now
         context.saveAndLog()
     }
 
     // MARK: - 节点到达
 
     /// 伙伴跨过新节点（或抵达终点）时生成日记并发送提醒。
-    /// - Parameter companionDistance: 伙伴当前显示距离（历史累计 + 今日渐进）。
+    /// - Parameter companionDistance: 伙伴当前位置（米，已结算）。
     /// - Returns: 本次新到达的节点；没有新节点时返回 nil。
     ///
     /// 说明：首次检查时只建立基准（`lastReachedNodeIndex`），不补发历史提醒；
@@ -259,7 +463,7 @@ struct CompanionProgressService {
     ///
     /// 基准说明：上一次的领先者持久化在 `CompanionRouteProgress.lastOvertakeLeader` 上，
     /// 不再依赖"超越事件表里最新一条"——那样首次判定永远建立不了基准，超越功能会整体失效。
-    /// 首次判定（还没有基准）只把当前领先者写成基准，不产生事件，避免把初始状态当成一次超越。
+    /// 首次判定（还没有基准，如刚手动调整过位置/重置过线路）只把当前领先者写成基准、不产生事件。
     @discardableResult
     func detectOvertakeAndGenerateDiary(
         context: ModelContext,
@@ -319,5 +523,24 @@ struct CompanionProgressService {
         }
 
         return event
+    }
+
+    // MARK: - 内部工具
+
+    /// 今日目标段的起点：今天活跃窗口起点（6:00）与给定时刻的较晚者。
+    private func activeSegmentStart(for date: Date) -> Date {
+        let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: date)
+        let windowStart = calendar.date(
+            byAdding: .hour,
+            value: CompanionProgressCalculator.activeStartHour,
+            to: todayStart
+        ) ?? todayStart
+        return max(windowStart, date)
+    }
+
+    /// 位置对应的累计步数（按每步 0.7 米估算，仅作记录展示用）。
+    private func steps(for distance: Double) -> Int {
+        Int((distance / CompanionProgressCalculator.metersPerStep).rounded())
     }
 }

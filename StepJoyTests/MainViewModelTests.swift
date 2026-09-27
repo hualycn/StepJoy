@@ -197,4 +197,55 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(vm.currentProgress?.totalSteps, 500)
         XCTAssertEqual(vm.currentProgress?.totalDistance ?? 0, 900, accuracy: 0.001)
     }
+
+    /// 回归：用户「重置线路进度」后必须清掉伙伴的超越基准。
+    ///
+    /// 用户回到起点后伙伴自然领先；如果沿用旧基准（上一次是自己领先），
+    /// 下一次检测会把"伙伴本来就在前面"当成一次新超越，弹出"伙伴超过你"的误报。
+    func testResetRouteProgressClearsCompanionOvertakeBaseline() async {
+        db = try! TestModelContainer(models: [
+            RouteNode.self,
+            Route.self,
+            RouteSegment.self,
+            RouteProgress.self,
+            Companion.self,
+            CompanionRouteProgress.self,
+            DailyStepRecord.self,
+        ])
+        let vm = MainViewModel(
+            healthProvider: MockHealthDataProvider(),
+            routeProvider: MockRouteProvider(),
+            store: MockProgressStore(),
+            calculator: ProgressCalculator(),
+            celebrationRules: [NodeCrossedRule()],
+            modelContext: db.context
+        )
+
+        let route = Route(name: "重置线路", totalDistance: 60_000)
+        db.context.insert(route)
+        let companion = Companion(
+            name: "阿步",
+            type: .fox,
+            personality: .energetic,
+            mode: .fixed,
+            dailySteps: 6000
+        )
+        db.context.insert(companion)
+        let progress = CompanionRouteProgress(
+            totalSteps: 0,
+            totalDistance: 8_000,
+            updatedAt: .now,
+            lastOvertakeLeader: .userOvertakes,
+            companion: companion,
+            route: route
+        )
+        db.context.insert(progress)
+        db.context.saveAndLog()
+
+        vm.currentRoute = route
+        XCTAssertTrue(vm.resetCurrentRouteProgress())
+
+        XCTAssertEqual(vm.currentProgress?.totalDistance ?? -1, 0, accuracy: 0.001)
+        XCTAssertNil(progress.lastOvertakeLeaderRaw)
+    }
 }

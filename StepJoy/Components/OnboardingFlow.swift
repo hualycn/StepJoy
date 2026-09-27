@@ -13,6 +13,8 @@ import SwiftUI
 
 struct OnboardingFlow: View {
     let routes: [Route]
+    /// 用户昨天步数：影子模式的选择门槛（nil / 0 表示没有昨天的原始记录，不可选）。
+    let yesterdaySteps: Int?
     /// 由引导页主动触发健康数据授权（内部会请求 HealthKit 授权并同步）。
     let onRequestHealthAuthorization: () async -> Void
     /// 引导结束：回传用户选择的线路与伙伴（都可能为 nil，表示跳过）。
@@ -279,6 +281,7 @@ struct OnboardingFlow: View {
         .padding(.bottom, 40)
         .sheet(isPresented: $showCompanionPicker) {
             CompanionPickerSheet(
+                yesterdaySteps: yesterdaySteps,
                 onSelect: { companion in
                     showCompanionPicker = false
                     onComplete(selectedRoute, companion)

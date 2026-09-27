@@ -19,14 +19,13 @@ struct CompanionTab: View {
     let route: Route?
     /// 用户在当前线路的累计距离（米），由 RootTabView 从 RouteProgress 传入
     let userDistance: Double
-    /// 用户昨天步数：影子模式下即伙伴的每日目标（数据不足时为 nil）
-    let userYesterdaySteps: Int?
+    /// 伙伴当前位置（米，结算落库值）
     let companionDistance: Double
     let onOpenPicker: () -> Void
     /// 调整伙伴位置（米，界面显示位置）：持久化由 RootTabView 的 CompanionProgressService 完成
     let onUpdatePosition: (Double) -> Void
 
-    /// 仅用于只读展示（伙伴今日增量 = 总距离 - 历史累计）；写入走 onUpdatePosition。
+    /// 仅用于只读展示（今日实际运动 / 今日目标 / 事件基准）；写入走 CompanionProgressService。
     @Query private var companionProgresses: [CompanionRouteProgress]
     @Query private var overtakeEvents: [OvertakeEvent]
 
@@ -41,23 +40,38 @@ struct CompanionTab: View {
         return companionProgresses.first { $0.companion.id == companion.id && $0.route.id == route.id }
     }
 
-    /// 伙伴今日行进距离（总距离 - 历史累计）
+    /// 伙伴今日实际运动距离（米）：直接读结算落库的 todayMovement。
     private var companionTodayDistance: Double {
-        max(companionDistance - (currentCompanionProgress?.totalDistance ?? 0), 0)
+        max(currentCompanionProgress?.todayMovement ?? 0, 0)
     }
 
     /// 伙伴今日步数（按每步0.7米估算）
     private var companionTodaySteps: Int {
-        Int(companionTodayDistance / CompanionProgressCalculator.metersPerStep)
+        Int((companionTodayDistance / CompanionProgressCalculator.metersPerStep).rounded())
     }
 
-    /// 伙伴每日目标步数
+    /// 伙伴今日目标步数。
+    ///
+    /// - 固定节奏：以伙伴配置为准（改强度/换伙伴后立刻显示新值，不会残留上一次的目标）；
+    /// - 影子模式：以结算解析出的"昨天步数"为准（读不到昨日记录时目标为 0，界面走"今天休息"文案）。
+    ///
+    /// 曾经一律读结算落库的 `todayTargetSteps`，于是换伙伴/改强度后、下一次结算之前，
+    /// 界面显示的还是上一位伙伴的目标，看起来像"目标没跟着换"。
     private var companionDailyTarget: Int {
-        guard let companion = companion else { return 6000 }
-        return CompanionProgressCalculator().todayTargetSteps(
-            for: companion,
-            userYesterdaySteps: userYesterdaySteps
-        )
+        guard let companion else { return 6000 }
+        if companion.mode == .fixed { return companion.dailySteps }
+        return currentCompanionProgress?.todayTargetSteps ?? 0
+    }
+
+    /// 影子模式还没读到昨天的步数记录：伙伴今天休息（目标 0）。
+    private var isRestingWithoutYesterdayData: Bool {
+        companion?.mode == .shadow && currentCompanionProgress?.todayTargetResolved != true
+    }
+
+    /// 伙伴是否已到达移动终点（到终点后完全停走，今日卡换成休息说明）。
+    private var hasReachedRouteEnd: Bool {
+        guard let route, route.totalDistance > 0 else { return false }
+        return companionDistance >= route.totalDistance - 0.5
     }
 
     /// 与伙伴的相对位置（阈值与文案都由 CompanionGap 统一提供，和首页/差距卡同源）。
@@ -114,7 +128,7 @@ struct CompanionTab: View {
                         }
 
                         // 今日数据（步数 + 距离合并为一张卡，降低卡片数量）
-                        companionTodayCard(companion)
+                        companionTodayCard
 
                         // 入口类信息合并成一组，与内容卡区分开
                         actionGroupCard
@@ -210,20 +224,20 @@ struct CompanionTab: View {
                 .accessibilityLabel("更换同行伙伴")
             }
 
-            // 主角数字：伙伴在本线路的累计里程（全页最大，替代原先 14pt 的弱化展示）
+            // 主角数字：伙伴当前所在位置（全页最大，替代原先 14pt 的弱化展示）
             if route != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Formatters.kilometers(companionDistance))
                         .font(.themeMetricHero)
                         .foregroundStyle(Color.themeAccentText)
                         .monospacedDigit()
-                    Text("km · 本线路累计")
+                    Text("km · 当前所在位置")
                         .font(.themeFootnote)
                         .foregroundStyle(Color.themeSecondaryText)
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("伙伴在本线路已走 \(Formatters.kilometers(companionDistance)) 公里")
+                .accessibilityLabel("伙伴当前在 \(Formatters.kilometers(companionDistance)) 公里处")
             }
 
             // 心情描述
@@ -363,32 +377,69 @@ struct CompanionTab: View {
     // MARK: - 伙伴今日数据（步数 + 距离合并为一张卡）
 
     /// 两张窄卡合并成一张两列卡：卡片数量少了，数字也降到 22pt，不再与主角数字抢焦点。
-    private func companionTodayCard(_ companion: Companion) -> some View {
+    private var companionTodayCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("伙伴今日")
                 .font(.themeSectionTitle)
                 .foregroundStyle(Color.themeSecondaryText)
 
-            HStack(spacing: 12) {
-                todayMetric(
-                    title: "步数",
-                    value: Formatters.steps(companionTodaySteps),
-                    caption: "目标 \(Formatters.steps(companionDailyTarget)) · 还需 \(Formatters.steps(max(companionDailyTarget - companionTodaySteps, 0)))",
-                    valueColor: Color.themeAccentText
+            if hasReachedRouteEnd {
+                // 到达移动终点后伙伴完全停走：整张今日卡换成休息说明，
+                // 否则会显示"目标 6,000 · 还需 0"这种自相矛盾的噪声。
+                todayNotice(
+                    icon: "flag.checkered",
+                    title: "已到达移动终点，伙伴休息中",
+                    caption: "想让它继续走，可以在「调整伙伴位置」里把它拉回中途。"
                 )
-                Divider().frame(height: 46)
-                todayMetric(
-                    title: "距离",
-                    value: "\(Formatters.kilometers(companionTodayDistance)) km",
-                    caption: CompanionProgressCalculator.activeTimeText,
-                    valueColor: Color.themePrimaryText
+            } else if isRestingWithoutYesterdayData {
+                todayNotice(
+                    icon: "moon.zzz.fill",
+                    title: "昨天没有步数记录，伙伴今天休息",
+                    caption: "明天读到步数后它会照常出发。"
                 )
+            } else {
+                HStack(spacing: 12) {
+                    todayMetric(
+                        title: "步数",
+                        value: Formatters.steps(companionTodaySteps),
+                        caption: "目标 \(Formatters.steps(companionDailyTarget)) · 还需 \(Formatters.steps(max(companionDailyTarget - companionTodaySteps, 0)))",
+                        valueColor: Color.themeAccentText
+                    )
+                    Divider().frame(height: 46)
+                    todayMetric(
+                        title: "距离",
+                        value: "\(Formatters.kilometers(companionTodayDistance)) km",
+                        caption: CompanionProgressCalculator.activeTimeText,
+                        valueColor: Color.themePrimaryText
+                    )
+                }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.themeCard)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
+    }
+
+    /// 今日卡里的状态说明（休息 / 无数据），替代原本的两列数字。
+    private func todayNotice(icon: String, title: String, caption: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 18))
+                .foregroundStyle(Color.themeAccentText)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.themeBody.weight(.semibold))
+                    .foregroundStyle(Color.themePrimaryText)
+                Text(caption)
+                    .font(.themeCaption)
+                    .foregroundStyle(Color.themeTertiaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
     private func todayMetric(

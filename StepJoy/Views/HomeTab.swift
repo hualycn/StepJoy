@@ -70,6 +70,14 @@ struct HomeTab: View {
 
     /// 首屏标题：只讲状态，不再重复线路名（线路名只在下方主卡里出现一次）。
     /// 走完线路时的"换一条继续"由 completionCard 承接（那里有数据 + 明确入口），标题只说状态。
+    /// 没有特别状态可讲时，用一条当天固定的经典励志语录收尾（见 DailyQuote）。
+    ///
+    /// 直接读 DailyQuote（它在内部按"日期 + UserDefaults"记住今天选中的那一条）而不是存进 @State：
+    /// 同一天里无论重算多少次、重启多少次都返回同一句，跨天自动换，且不会与前一天重复。
+    private var dailyQuote: String {
+        DailyQuote.quote()
+    }
+
     private var greetingHeadline: String {
         // 数据未回来时不猜状态：否则已走 1 万步的用户会先看到"今天也走一走吧"再跳走。
         if isLoading { return "正在读取今天的步数…" }
@@ -82,7 +90,7 @@ struct HomeTab: View {
         if todaySteps == 0 {
             return "今天也走一走吧"
         }
-        return "继续保持，你在路上"
+        return dailyQuote
     }
 
     private var goalProgress: Double {
@@ -130,12 +138,18 @@ struct HomeTab: View {
     }
 
     private var header: some View {
-        HStack {
+        // 顶对齐：语录折成两行时，右侧菜单按钮仍留在右上角，不会被挤到中间。
+        HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(greeting).font(.themeBody).foregroundStyle(.secondary)
-                Text(greetingHeadline).font(.themePageTitle)
+                Text(greetingHeadline)
+                    .font(.themePageTitle)
+                    // 语录长短不一：最多折两行、长句轻微缩小，不做省略号截断，也不挤压右侧按钮。
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 8)
             Button(action: onOpenMenu) {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 18, weight: .semibold))

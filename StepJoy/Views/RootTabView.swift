@@ -64,20 +64,15 @@ struct RootTabView: View {
         )
     }
 
-    /// 用户昨天步数（影子模式目标），取周数据倒数第二天。
-    /// 数据不足、或昨天是 0 步（取数失败时的 0 占位）都返回 nil，
-    /// 由计算器回退到伙伴的默认强度，避免影子模式伙伴"原地不动"。
-    private var userYesterdaySteps: Int? {
+    /// 用户昨天步数（影子模式的目标来源）：nil 表示**没读到**记录（区别于读到 0 步）。
+    /// 影子模式读不到昨天记录时目标为 0（伙伴当天休息），并允许数据到齐后当天重结算一次。
+    private var yesterdaySteps: Int? {
         userSteps(on: Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now)
     }
 
-    /// 查询周数据里某一天的用户步数；未知或 0 步视为无数据（nil）。
+    /// 查询某一天的用户步数：nil 表示没读到数据（读到 0 步会返回 0，不要当成无数据）。
     private func userSteps(on day: Date) -> Int? {
-        let calendar = Calendar.current
-        guard let record = viewModel.weeklyData.first(where: { calendar.isDate($0.date, inSameDayAs: day) }) else {
-            return nil
-        }
-        return record.steps > 0 ? record.steps : nil
+        viewModel.userSteps(on: day)
     }
 
     /// 伙伴在当前线路的历史累计进度
@@ -89,17 +84,15 @@ struct RootTabView: View {
     /// 伙伴在界面上的派生值（距离 / 虚拟坐标），计算逻辑见 CompanionDisplay。
     private var companionDisplay: CompanionDisplay {
         CompanionDisplay(
-            companion: currentCompanion,
             route: currentRoute,
             routeCoordinates: viewModel.routeCoordinates,
             routeNodeDistances: viewModel.routeNodeDistances,
             progress: currentCompanionProgress,
-            userYesterdaySteps: userYesterdaySteps,
             service: companionService
         )
     }
 
-    /// 伙伴当前距离（历史累计 + 今日渐进）
+    /// 伙伴当前位置（结算落库的位置）
     private var companionDistance: Double { companionDisplay.distance }
 
     /// 伙伴在线路上的虚拟坐标（供地图标记显示）
@@ -109,15 +102,38 @@ struct RootTabView: View {
 
     // MARK: - 事件转发（业务逻辑在 CompanionProgressService）
 
-    /// 伙伴进度跨天累加（启动/回前台时调用）。
-    private func runCompanionChecks() {
+    /// 伙伴进度结算（跨天结清 + 今日重算取差）。启动、回前台、下拉刷新、步数变化、改目标都会走这里。
+    ///
+    /// settle 幂等：重复调用只把"该结算却没结算"的差额补上，不会重复累加。
+    private func settleCompanionProgress() {
         guard let companion = currentCompanion, let route = currentRoute else { return }
-        companionService.rolloverProgressIfNeeded(
+        companionService.settle(
             context: modelContext,
             companion: companion,
             route: route,
             userStepsForDay: { day in self.userSteps(on: day) }
         )
+    }
+
+    /// 影子模式结算前，先把 [结算锚点 − 1 天, 今天] 的缺口天用户步数补齐（天数不设上限）。
+    ///
+    /// 为什么要先补数：结算需要按"每一天的前一天步数"逐日结清历史段，
+    /// 而缓存的近 7 天窗口覆盖不到很久没打开 App 的情况；缺口天读不到就按 0（当天休息）计。
+    private func prepareCompanionStepDataIfNeeded() async {
+        guard let companion = currentCompanion, companion.mode == .shadow, let route = currentRoute else { return }
+        let calendar = Calendar.current
+        let progress = companionService.progress(companion: companion, route: route, context: modelContext)
+        let anchor = progress?.settledAt ?? progress?.updatedAt ?? .now
+        guard var day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: anchor)) else { return }
+        let lastDay = calendar.startOfDay(for: .now)
+
+        var days: [Date] = []
+        while day <= lastDay {
+            days.append(day)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        await viewModel.loadDailyStepRecords(days: days)
     }
 
     /// 检测超越事件并生成日记（数据同步后调用），发生超越时触发特效。
@@ -162,28 +178,37 @@ struct RootTabView: View {
         )
     }
 
-    /// 数据同步后的统一收尾：伙伴跨天累加 → 超越检测/日记 → 伙伴节点 → 久未运动提醒。
+    /// 数据同步后的统一收尾：影子补数 → 伙伴结算 → 节点到达 → 超越检测/日记 → 久未运动提醒。
     ///
-    /// 启动、回前台、下拉刷新、引导结束都必须走这一条路径。之前下拉刷新只调用了
+    /// 启动、回前台、下拉刷新、引导结束、今日步数变化都必须走这一条路径。之前下拉刷新只调用了
     /// `viewModel.refreshAll()`，导致"刷新后数字变了、日记和提醒却滞后到下次回前台"。
-    private func runPostSyncTasks() {
-        runCompanionChecks()
-        detectOvertakeAndGenerateDiary()
+    ///
+    /// 顺序很重要：节点与超越判定都必须基于**结算后**的位置，
+    /// 否则会出现"位置已经越过节点/已经反超，事件却按旧位置判定"的错位。
+    private func runPostSyncTasks() async {
+        await prepareCompanionStepDataIfNeeded()
+        settleCompanionProgress()
         checkCompanionNodeProgress()
+        detectOvertakeAndGenerateDiary()
         checkActivityNotifications()
     }
 
     /// 下拉刷新：同步健康数据 + 补齐同步后的伙伴/提醒流程。
     private func refreshAll() async {
         await viewModel.refreshAll()
-        runPostSyncTasks()
+        await runPostSyncTasks()
     }
 
-    /// 切换线路后的统一收尾：为伙伴在新线路建立起点，并说明"伙伴在这条线路上从 0 开始"。
+    /// 切换线路前：先把伙伴在当前线路上的进度结算到当下（切走即冻结，走开的时间不补）。
+    private func freezeCompanionProgress() {
+        settleCompanionProgress()
+    }
+
+    /// 切换线路后的统一收尾：为新线路建立/恢复伙伴的切入时刻（settledAt = now）。
     private func handleRouteSwitched(to route: Route) {
         companionService.start(companion: currentCompanion, route: route, context: modelContext)
         if currentCompanion != nil {
-            toastNotice = "伙伴在「\(route.name)」从起点重新出发"
+            toastNotice = "伙伴在「\(route.name)」从此刻开始陪你走"
         }
     }
 
@@ -203,7 +228,7 @@ struct RootTabView: View {
         // 当天走过路就立刻撤掉（见 checkActivityNotifications），避免误报。
         NotificationScheduler.shared.scheduleNoExerciseReminders(
             todaySteps: viewModel.todaySteps,
-            yesterdaySteps: userYesterdaySteps
+            yesterdaySteps: yesterdaySteps
         )
         NotificationScheduler.shared.checkLongTimeNoOpen()
         // 排期是"先排后撤"：刚排好的晚间提醒里，如果今天其实已达标，要立刻收掉，
@@ -235,7 +260,9 @@ struct RootTabView: View {
             candidate: candidate,
             existingCompanions: companions,
             appState: appState,
-            context: modelContext
+            context: modelContext,
+            route: currentRoute,
+            userStepsForDay: { day in self.userSteps(on: day) }
         )
     }
 
@@ -365,8 +392,9 @@ struct RootTabView: View {
                 onRefresh: { await refreshAll() },
                 onSelectRoute: { route in
                     Task {
+                        // 切走前先结算旧线路（冻结），切完再为新线路写入切入时刻。
+                        freezeCompanionProgress()
                         await viewModel.switchRoute(to: route)
-                        // 切换完成后再为伙伴建立该线路的起点（伙伴进度按线路独立，从 0 开始）。
                         handleRouteSwitched(to: route)
                     }
                 }
@@ -380,7 +408,6 @@ struct RootTabView: View {
                 companion: currentCompanion,
                 route: currentRoute,
                 userDistance: userDistance,
-                userYesterdaySteps: userYesterdaySteps,
                 companionDistance: companionDistance,
                 onOpenPicker: { showCompanionPicker = true },
                 onUpdatePosition: { displayDistance in
@@ -389,7 +416,8 @@ struct RootTabView: View {
                         context: modelContext,
                         companion: companion,
                         route: route,
-                        displayDistance: displayDistance
+                        displayDistance: displayDistance,
+                        userStepsForDay: { day in self.userSteps(on: day) }
                     )
                 }
             )
@@ -429,7 +457,7 @@ struct RootTabView: View {
             SettingsView(
                 dailyStepGoal: appState?.dailyStepGoal ?? 6000,
                 todaySteps: viewModel.todaySteps,
-                yesterdaySteps: userYesterdaySteps,
+                yesterdaySteps: yesterdaySteps,
                 currentRouteName: currentRoute?.name,
                 onGoalChange: { goal in
                     appState?.dailyStepGoal = goal
@@ -450,14 +478,17 @@ struct RootTabView: View {
         .sheet(isPresented: $showCompanionPicker) {
             CompanionPickerSheet(
                 initial: currentCompanion,
+                yesterdaySteps: yesterdaySteps,
                 onSelect: { companion in
+                    let previous = currentCompanion
+                    // activate 内部先按旧目标结算、再写入新目标；
+                    // 换形象只是换"皮"：同一条线路的运动数据只有一份，换形象不改数据、也不从起点重新出发。
                     let active = activateCompanion(companion)
-                    // 新伙伴在当前线路上同样从 0 起步（每种伙伴的线路进度各自独立）。
-                    companionService.start(companion: active, route: currentRoute, context: modelContext)
-                    // 与切换线路一样给一次性说明：伙伴里程会从 0 重新开始，
-                    // 不说一句的话用户会以为"换伙伴把进度弄丢了"（切回原伙伴其实还在）。
                     if let route = currentRoute {
-                        toastNotice = "\(active.name)在「\(route.name)」从起点出发"
+                        // 换形象只是换"皮"：线路运动数据只有一份、所有形象共用，说清楚避免用户以为进度被重置。
+                        toastNotice = previous == nil
+                            ? "\(active.name)在「\(route.name)」从起点出发"
+                            : "\(active.name)来陪你继续走，线路进度不变"
                     }
                     showCompanionPicker = false
                 },
@@ -473,6 +504,7 @@ struct RootTabView: View {
             ) { route in
                 showRoutePicker = false
                 Task {
+                    freezeCompanionProgress()
                     await viewModel.switchRoute(to: route)
                     handleRouteSwitched(to: route)
                 }
@@ -542,7 +574,7 @@ struct RootTabView: View {
                 // 避免用户还在看引导就被系统授权弹窗与提醒打断。
                 guard !viewModel.isFirstLaunch, viewModel.hasCompletedOnboarding else { return }
                 await viewModel.syncFromHealth()
-                runPostSyncTasks()
+                await runPostSyncTasks()
                 scheduleNotifications()
             }
         }
@@ -552,22 +584,23 @@ struct RootTabView: View {
                 //（用户已经在用 App 了，此时提醒反而突兀）。
                 NotificationScheduler.shared.recordOpenDate()
                 await viewModel.syncFromHealth()
-                runPostSyncTasks()
+                await runPostSyncTasks()
                 // 「久未运动」提醒按天滚动排期，回前台时补排未来几天，避免提醒断档。
                 NotificationScheduler.shared.scheduleNoExerciseReminders(
                     todaySteps: viewModel.todaySteps,
-                    yesterdaySteps: userYesterdaySteps
+                    yesterdaySteps: yesterdaySteps
                 )
             }
         }
-        // 今日步数变化（HealthKit 监听触发）时立刻校正提醒：走到目标就收掉当晚那条，
-        // 不必等到下次回前台/下拉刷新。
+        // 今日步数变化（HealthKit 监听触发）时立刻重算伙伴进度并校正提醒：走到目标就收掉当晚那条，
+        // 不必等到下次回前台/下拉刷新（settle 幂等，不会重复累加）。
         .onChange(of: viewModel.todaySteps) { _, _ in
-            checkActivityNotifications()
+            Task { await runPostSyncTasks() }
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingFlow(
                 routes: routes,
+                yesterdaySteps: yesterdaySteps,
                 onRequestHealthAuthorization: {
                     await viewModel.requestHealthAuthorization()
                     await viewModel.syncFromHealth()
@@ -586,7 +619,7 @@ struct RootTabView: View {
                     Task {
                         // 用户选择"暂不授权"时不再弹系统框（授权请求只在引导那一步或首页「去授权」里发生）。
                         await viewModel.syncFromHealth()
-                        runPostSyncTasks()
+                        await runPostSyncTasks()
                         scheduleNotifications()
                     }
                 }
