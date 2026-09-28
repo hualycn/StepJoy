@@ -111,8 +111,13 @@ final class JourneySyncCoordinator {
     ///
     /// 顺序很重要：节点与超越判定都必须基于**结算后**的位置，
     /// 否则会出现"位置已经越过节点/已经反超，事件却按旧位置判定"的错位。
+    ///
+    /// - Parameter forceWidgetRefresh: true 时无条件请求刷新桌面组件。
+    ///   **用户主动查看**（打开 App / 回前台 / 下拉刷新）必须传 true：
+    ///   组件的数据否则会停在节流窗口内的旧值，"打开 App 看是新的、切回桌面是旧的"会被当成数据错误。
+    ///   这类时刻一天只有几十次，远低于 WidgetKit 的刷新额度。
     @discardableResult
-    func runPostSyncTasks() async -> PostSyncOutcome {
+    func runPostSyncTasks(forceWidgetRefresh: Bool = false) async -> PostSyncOutcome {
         await prepareCompanionStepDataIfNeeded()
         settleCompanionProgress()
         checkCompanionNodeProgress()
@@ -122,15 +127,15 @@ final class JourneySyncCoordinator {
         let isMilestone = overtakeEvent != nil
             || viewModel.celebratedNode != nil
             || viewModel.finishedRouteName != nil
-        refreshWidgets(force: isMilestone)
+        refreshWidgets(force: isMilestone || forceWidgetRefresh)
         return PostSyncOutcome(overtakeEvent: overtakeEvent, isMilestone: isMilestone)
     }
 
     /// 下拉刷新：同步健康数据 + 补齐同步后的伙伴/提醒流程。
     @discardableResult
-    func refreshAll() async -> PostSyncOutcome {
+    func refreshAll(forceWidgetRefresh: Bool = false) async -> PostSyncOutcome {
         await viewModel.refreshAll()
-        return await runPostSyncTasks()
+        return await runPostSyncTasks(forceWidgetRefresh: forceWidgetRefresh)
     }
 
     /// 伙伴进度结算（跨天结清 + 今日重算取差）。幂等：重复调用只补"该结算却没结算"的差额。

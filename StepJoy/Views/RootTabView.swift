@@ -126,18 +126,22 @@ struct RootTabView: View {
     ///
     /// 顺序很重要：节点与超越判定都必须基于**结算后**的位置，
     /// 否则会出现"位置已经越过节点/已经反超，事件却按旧位置判定"的错位。
-    private func runPostSyncTasks() async {
+    /// - Parameter forceWidgetRefresh: true 时无条件刷新桌面组件。
+    ///   用户主动打开 / 回到 App 时必须为 true，否则组件会停在节流窗口内的旧数据上，
+    ///   与刚看到的 App 内数字对不上。
+    private func runPostSyncTasks(forceWidgetRefresh: Bool = false) async {
         // 链路本身在 JourneySyncCoordinator（后台投递唤醒时跑的是同一份实现），
         // 视图只把"超越特效"这类界面状态接过来。
-        let outcome = await coordinator.runPostSyncTasks()
+        let outcome = await coordinator.runPostSyncTasks(forceWidgetRefresh: forceWidgetRefresh)
         if let event = outcome.overtakeEvent {
             overtakeEvent = event
         }
     }
 
-    /// 下拉刷新：同步健康数据 + 补齐同步后的伙伴/提醒流程。
+    /// 下拉刷新（以及跨天）：同步健康数据 + 补齐同步后的伙伴/提醒流程。
+    /// 这是用户主动要最新数据，因此顺带强制刷新一次组件。
     private func refreshAll() async {
-        let outcome = await coordinator.refreshAll()
+        let outcome = await coordinator.refreshAll(forceWidgetRefresh: true)
         if let event = outcome.overtakeEvent {
             overtakeEvent = event
         }
@@ -570,7 +574,8 @@ struct RootTabView: View {
                 // 避免用户还在看引导就被系统授权弹窗与提醒打断。
                 guard !viewModel.isFirstLaunch, viewModel.hasCompletedOnboarding else { return }
                 await viewModel.syncFromHealth()
-                await runPostSyncTasks()
+                // 用户打开 App：强制刷新组件，保证"打开 App 看是新的、切回桌面也对得上"。
+                await runPostSyncTasks(forceWidgetRefresh: true)
                 scheduleNotifications()
             }
         }
@@ -580,7 +585,7 @@ struct RootTabView: View {
                 //（用户已经在用 App 了，此时提醒反而突兀）。
                 NotificationScheduler.shared.recordOpenDate()
                 await viewModel.syncFromHealth()
-                await runPostSyncTasks()
+                await runPostSyncTasks(forceWidgetRefresh: true)
                 // 「久未运动」提醒按天滚动排期，回前台时补排未来几天，避免提醒断档。
                 NotificationScheduler.shared.scheduleNoExerciseReminders(
                     todaySteps: viewModel.todaySteps,
