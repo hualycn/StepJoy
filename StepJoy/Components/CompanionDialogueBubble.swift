@@ -25,6 +25,7 @@ struct CompanionDialogueBubble: View {
                 bubbleContent
             }
             .buttonStyle(.plain)
+            .accessibilityHint("轻点换一句")
         } else {
             bubbleContent
         }
@@ -42,9 +43,19 @@ struct CompanionDialogueBubble: View {
 
                 // 对话气泡
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(companion.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.themeAccent.opacity(0.8))
+                    HStack(spacing: 4) {
+                        Text(companion.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.themeAccent.opacity(0.8))
+                        // 可点击时才出现的小提示：不加这枚图标，用户不会知道气泡能点。
+                        if onTap != nil {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.themeAccent.opacity(0.55))
+                                .accessibilityHidden(true)
+                        }
+                        Spacer(minLength: 0)
+                    }
                     Text(text)
                         .font(.system(size: 15))
                         .foregroundStyle(Color.primary.opacity(0.85))

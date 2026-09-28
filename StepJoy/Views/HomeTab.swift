@@ -56,6 +56,8 @@ struct HomeTab: View {
     /// 近 7 天卡当前选中的指标页签（步数 / 距离）。
     private let dialogueEngine = CompanionDialogueEngine()
     private let moodEngine = CompanionMoodEngine()
+    /// 点气泡换一句：当前话术在"同场景候选"里的偏移量（换场景后归零，见 onChange）。
+    @State private var dialogueVariantOffset = 0
 
     /// 今日活动能量（按步数估算：本 App 只读步数与步行距离，不读取能量/锻炼数据）。
     private var displayCalories: Int { Int(todayCalories) }
@@ -108,6 +110,41 @@ struct HomeTab: View {
 
     private var companionMood: CompanionMood {
         moodEngine.calculateMood(userDistance: userTotalDistance, companionDistance: companionDistance)
+    }
+
+    // MARK: - 伙伴话术（点气泡换一句）
+
+    /// 当前相对位置对应的场景。气泡的候选池与首页台词同源：换句只在这个场景内循环，
+    /// 不会从"并驾齐驱"跳到"你领先"的台词。
+    private func dialogueScene(for companion: Companion) -> DialogueScene {
+        dialogueEngine.sceneForPosition(
+            userDistance: userTotalDistance,
+            companionDistance: companionDistance
+        )
+    }
+
+    /// 当前台词：当天稳定挑中的那句，加上用户点出来的偏移量。
+    private func dialogueText(for companion: Companion) -> String {
+        dialogueEngine.dialogueForPosition(
+            userDistance: userTotalDistance,
+            companionDistance: companionDistance,
+            companion: companion,
+            variantOffset: dialogueVariantOffset
+        )
+    }
+
+    /// 同一场景下是否还有别的候选。只有一句时不给点击入口，避免"点了没反应"。
+    private func canCycleDialogue(for companion: Companion) -> Bool {
+        dialogueEngine.dialogueLines(for: dialogueScene(for: companion), companion: companion).count > 1
+    }
+
+    /// 换一句：在候选里向后挪一位，超出自动回绕。
+    private func cycleDialogue(for companion: Companion) {
+        let count = dialogueEngine.dialogueLines(for: dialogueScene(for: companion), companion: companion).count
+        guard count > 1 else { return }
+        withAnimation(.easeInOut(duration: 0.15)) {
+            dialogueVariantOffset = (dialogueVariantOffset + 1) % count
+        }
     }
 
     var body: some View {
@@ -317,13 +354,17 @@ struct HomeTab: View {
                 CompanionDialogueBubble(
                     companion: companion,
                     mood: companionMood,
-                    text: dialogueEngine.dialogueForPosition(
-                        userDistance: userTotalDistance,
-                        companionDistance: companionDistance,
-                        companion: companion
-                    ),
+                    text: dialogueText(for: companion),
+                    // 点一下换一句：只在同一场景内有别的候选时才给点击入口，
+                    // 否则点了没反应会像坏了一样（见 CompanionDialogueBubble 的渲染分支）。
+                    onTap: canCycleDialogue(for: companion) ? { cycleDialogue(for: companion) } : nil,
                     backgroundColor: .clear
                 )
+                // 换场景（领先 ↔ 落后 ↔ 并驾齐驱）后从当天稳定挑中的那句重新开始，
+                // 避免"上一场景翻到第 7 句、新场景接着第 7 句"这种断章取义。
+                .onChange(of: dialogueScene(for: companion)) { _, _ in
+                    dialogueVariantOffset = 0
+                }
             }
         }
         .padding(16)
