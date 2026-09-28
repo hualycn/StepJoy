@@ -16,6 +16,9 @@ import SwiftData
 struct RootTabView: View {
     let viewModel: MainViewModel
     let companionService: CompanionProgressService
+    /// 同步收尾链路（伙伴结算 / 节点 / 超越 / 提醒 / 组件快照）：与健康数据后台投递唤醒时
+    /// 跑的是同一个实例、同一份实现，视图这里只负责把界面状态接过来。
+    let coordinator: JourneySyncCoordinator
     @Environment(\.modelContext) private var modelContext
     @Query private var appStates: [AppState]
     @Query private var routes: [Route]
@@ -35,8 +38,6 @@ struct RootTabView: View {
     @State private var overtakeEvent: OvertakeEvent? = nil
     /// 一次性说明（切换线路 / 更换伙伴后伙伴从 0 出发），避免用户以为进度丢了。
     @State private var toastNotice: String? = nil
-    /// 最近一次已按步数校正提醒的步数值：避免走路时每次同步都重复增删排期。
-    @State private var lastReconciledSteps = -1
 #if DEBUG
     /// 本地视觉排查入口（仅 DEBUG）：`simctl launch <bundle> -uiDebugScreen position`
     /// 直接跳到指定页面，便于截图核对渲染；不传参数时对正常流程零影响。
@@ -110,80 +111,12 @@ struct RootTabView: View {
     ///
     /// settle 幂等：重复调用只把"该结算却没结算"的差额补上，不会重复累加。
     private func settleCompanionProgress() {
-        guard let companion = currentCompanion, let route = currentRoute else { return }
-        companionService.settle(
-            context: modelContext,
-            companion: companion,
-            route: route,
-            userStepsForDay: { day in self.userSteps(on: day) }
-        )
-    }
-
-    /// 影子模式结算前，先把 [结算锚点 − 1 天, 今天] 的缺口天用户步数补齐（天数不设上限）。
-    ///
-    /// 为什么要先补数：结算需要按"每一天的前一天步数"逐日结清历史段，
-    /// 而缓存的近 7 天窗口覆盖不到很久没打开 App 的情况；缺口天读不到就按 0（当天休息）计。
-    private func prepareCompanionStepDataIfNeeded() async {
-        guard let companion = currentCompanion, companion.mode == .shadow, let route = currentRoute else { return }
-        let calendar = Calendar.current
-        let progress = companionService.progress(companion: companion, route: route, context: modelContext)
-        let anchor = progress?.settledAt ?? progress?.updatedAt ?? .now
-        guard var day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: anchor)) else { return }
-        let lastDay = calendar.startOfDay(for: .now)
-
-        var days: [Date] = []
-        while day <= lastDay {
-            days.append(day)
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            day = next
-        }
-        await viewModel.loadDailyStepRecords(days: days)
-    }
-
-    /// 检测超越事件并生成日记（数据同步后调用），发生超越时触发特效。
-    /// - Returns: 本次是否产生了新的超越事件（用于决定要不要立刻刷新桌面组件）。
-    @discardableResult
-    private func detectOvertakeAndGenerateDiary() -> Bool {
-        guard let companion = currentCompanion, let route = currentRoute else { return false }
-        if let event = companionService.detectOvertakeAndGenerateDiary(
-            context: modelContext,
-            companion: companion,
-            route: route,
-            userDistance: userDistance,
-            companionDistance: companionDistance
-        ) {
-            overtakeEvent = event
-            return true
-        }
-        return false
-    }
-
-    /// 伙伴节点进度检查（数据同步后调用）：跨过新节点或抵达终点时生成日记与提醒。
-    private func checkCompanionNodeProgress() {
-        guard let companion = currentCompanion, let route = currentRoute else { return }
-        companionService.checkNodeProgress(
-            context: modelContext,
-            companion: companion,
-            route: route,
-            companionDistance: companionDistance
-        )
-    }
-
-    /// 活动相关提醒的状态同步（按步数去重）：走过路就撤掉「久未运动」排期；达标就撤掉当晚的目标提醒。
-    private func checkActivityNotifications() {
-        guard viewModel.todaySteps != lastReconciledSteps else { return }
-        lastReconciledSteps = viewModel.todaySteps
-        reconcileNotificationsWithCurrentSteps()
+        coordinator.settleCompanionProgress()
     }
 
     /// 按当前已知步数校正提醒排期。排期之后必须调用一次（`scheduleNotifications` 先排后撤）。
     private func reconcileNotificationsWithCurrentSteps() {
-        let scheduler = NotificationScheduler.shared
-        scheduler.checkActivityNotifications(todaySteps: viewModel.todaySteps)
-        scheduler.cancelTodayEveningGoalReminderIfMet(
-            dailyStepGoal: appState?.dailyStepGoal ?? 6000,
-            todaySteps: viewModel.todaySteps
-        )
+        coordinator.reconcileNotificationsWithCurrentSteps()
     }
 
     /// 数据同步后的统一收尾：影子补数 → 伙伴结算 → 节点到达 → 超越检测/日记 → 久未运动提醒。
@@ -194,90 +127,38 @@ struct RootTabView: View {
     /// 顺序很重要：节点与超越判定都必须基于**结算后**的位置，
     /// 否则会出现"位置已经越过节点/已经反超，事件却按旧位置判定"的错位。
     private func runPostSyncTasks() async {
-        await prepareCompanionStepDataIfNeeded()
-        settleCompanionProgress()
-        checkCompanionNodeProgress()
-        let hadOvertake = detectOvertakeAndGenerateDiary()
-        checkActivityNotifications()
-        // 桌面组件快照：日常同步走节流，里程碑（刚到节点 / 走完整条线路 / 被超越）立即刷新。
-        let isMilestone = hadOvertake || viewModel.celebratedNode != nil || viewModel.finishedRouteName != nil
-        refreshWidgets(force: isMilestone)
+        // 链路本身在 JourneySyncCoordinator（后台投递唤醒时跑的是同一份实现），
+        // 视图只把"超越特效"这类界面状态接过来。
+        let outcome = await coordinator.runPostSyncTasks()
+        if let event = outcome.overtakeEvent {
+            overtakeEvent = event
+        }
     }
 
     /// 下拉刷新：同步健康数据 + 补齐同步后的伙伴/提醒流程。
     private func refreshAll() async {
-        await viewModel.refreshAll()
-        await runPostSyncTasks()
+        let outcome = await coordinator.refreshAll()
+        if let event = outcome.overtakeEvent {
+            overtakeEvent = event
+        }
     }
 
     /// 切换线路前：先把伙伴在当前线路上的进度结算到当下（切走即冻结，走开的时间不补）。
     private func freezeCompanionProgress() {
-        settleCompanionProgress()
+        coordinator.settleCompanionProgress()
     }
 
     /// 切换线路后的统一收尾：为新线路建立/恢复伙伴的切入时刻（settledAt = now）。
     private func handleRouteSwitched(to route: Route) {
-        companionService.start(companion: currentCompanion, route: route, context: modelContext)
-        refreshWidgets(force: true)
+        coordinator.startCompanion(on: route)
         if currentCompanion != nil {
             toastNotice = "伙伴在「\(route.name)」从此刻开始陪你走"
         }
     }
 
-    // MARK: - 桌面组件快照
-
-    /// 组装组件快照输入。取值口径与页面展示完全一致（线路进度来自 MainViewModel，
-    /// 步数与周数据同源），不在组件侧另算一套。
-    private func widgetSnapshotInput(now: Date = .now) -> WidgetSnapshotBuilder.Input {
-        WidgetSnapshotBuilder.Input(
-            now: now,
-            isAuthorized: !viewModel.authorizationDenied,
-            dailyStepGoal: appState?.dailyStepGoal ?? 6000,
-            todaySteps: viewModel.todaySteps,
-            todayDistance: viewModel.todayDistance,
-            todayCalories: viewModel.todayCalories,
-            todayActiveMinutes: viewModel.todayActiveMinutes,
-            route: currentRoute,
-            userDistance: userDistance,
-            progressResult: viewModel.progressResult,
-            nodes: viewModel.displayModel?.nodes ?? [],
-            weekly: viewModel.weeklyData,
-            recentAverageDailyDistance: viewModel.recentAvgDailyDistance,
-            companion: currentCompanion,
-            companionDistance: companionDistance,
-            companionDialogue: companionDialogueText(),
-            routes: routes,
-            routeSummaries: viewModel.routeSummaries,
-            walkedRouteUpdatedAt: walkedRouteUpdatedAt()
-        )
-    }
-
-    /// 走过（累计距离 > 0）的线路 → 最近更新时间：入口给组件挑「最近走过」的候选线路。
-    private func walkedRouteUpdatedAt() -> [UUID: Date] {
-        routeProgresses
-            .filter { $0.totalDistance > 0 }
-            .reduce(into: [:]) { result, progress in
-                let id = progress.route.id
-                // 同一线路存在多条脏记录时取最新的一条（与 MainViewModel 的去重取向一致）。
-                if let existing = result[id], existing >= progress.updatedAt { return }
-                result[id] = progress.updatedAt
-            }
-    }
-
-    /// 组件里的伙伴台词：复用首页同一套引擎。引擎按「性格 + 场景 + 自然日」稳定选词，
-    /// 因此组件不会每次刷新就换一句话。
-    private func companionDialogueText() -> String? {
-        guard let companion = currentCompanion else { return nil }
-        return CompanionDialogueEngine().dialogueForPosition(
-            userDistance: userDistance,
-            companionDistance: companionDistance,
-            companion: companion
-        )
-    }
-
     /// 写入组件快照并按需触发 WidgetKit 刷新（节流规则见 WidgetRefresher）。
     private func refreshWidgets(force: Bool = false) {
-        WidgetRefresher.update(widgetSnapshotInput(), force: force)
+        coordinator.refreshWidgets(force: force)
     }
 
     // MARK: - 深链路由
@@ -361,14 +242,7 @@ struct RootTabView: View {
     /// - Returns: 最终生效的伙伴实例（复用已有伙伴时为原有实例）。
     @discardableResult
     private func activateCompanion(_ candidate: Companion) -> Companion {
-        companionService.activate(
-            candidate: candidate,
-            existingCompanions: companions,
-            appState: appState,
-            context: modelContext,
-            route: currentRoute,
-            userStepsForDay: { day in self.userSteps(on: day) }
-        )
+        coordinator.activateCompanion(candidate)
     }
 
 #if DEBUG

@@ -77,6 +77,10 @@ final class MainViewModel {
     private static let observationDebounce: Duration = .milliseconds(600)
     private var isObserving = false
     private var isSyncing = false
+    /// 健康数据变化（含后台投递唤醒）触发的那次同步结束后的收尾钩子。
+    /// 由 `JourneySyncCoordinator` 装配成同一条收尾链路，保证后台也能更新线路进度、
+    /// 伙伴差距与桌面组件快照，而不是再写一套后台专用逻辑。
+    var onObservedSyncFinished: (@MainActor () async -> Void)?
     /// 在途同步期间又被要求同步：结束后补跑一次（见 `syncFromHealth` 的重入处理）。
     private var hasPendingSync = false
     /// 补跑时是否需要强制刷新近 7 天历史（下拉刷新期间被挡掉的那次需要）。
@@ -171,31 +175,12 @@ final class MainViewModel {
 
         do {
             isFirstLaunch = try !store.hasState()
-            let state = try store.loadState()
-            hasCompletedOnboarding = state.hasCompletedOnboarding == true
+            try await loadLocalState()
             // 非首启才自动请求授权：refreshToday() 必须拿到授权后才能读到今日数据。
             // 授权失败（用户拒绝/设备不可用）不阻断本地线路加载，仅标记授权状态供 UI 降级。
             if !isFirstLaunch {
                 await requestHealthAuthorization()
             }
-            lastSyncAt = state.lastSyncAt
-            routes = try routeProvider.loadRoutes()
-
-            // 仅恢复用户曾选中的线路；首次使用不默认选线，保持为空，
-            // 由主界面引导用户点击右上角「选择线路」主动挑选。
-            if let saved = state.currentRoute {
-                currentRoute = routes.first(where: { $0.id == saved.id })
-            }
-
-            buildSummaries()
-            if let route = currentRoute {
-                currentProgress = try store.loadProgress(for: route)
-            }
-            recompute()
-            // 历史脏数据清理：早期版本可能在同一天写入多条缓存记录，先收敛成一天一条。
-            deduplicateDailyRecords()
-            // 伙伴线路进度同样去重：(伙伴, 线路) 只保留一条，避免查询命中 0 里程的那条。
-            deduplicateCompanionProgress()
             // 首启时跳过健康数据读取，等引导结束后统一同步。
             if !isFirstLaunch {
                 await refreshToday()
@@ -205,6 +190,46 @@ final class MainViewModel {
             }
             // 走到这里说明本地状态与健康数据都读到了，清掉可能残留的旧错误提示。
             errorMessage = nil
+        } catch {
+            errorMessage = describe(error)
+        }
+    }
+
+    /// 本地状态是否已装载（线路 / 当前线路 / 进度 / 摘要）。
+    private var hasLoadedLocalState = false
+
+    /// 装载本地状态（不含任何健康数据读取与授权请求），并做历史脏数据清理。
+    private func loadLocalState() async throws {
+        let state = try store.loadState()
+        hasCompletedOnboarding = state.hasCompletedOnboarding == true
+        lastSyncAt = state.lastSyncAt
+        routes = try routeProvider.loadRoutes()
+
+        // 仅恢复用户曾选中的线路；首次使用不默认选线，保持为空，
+        // 由主界面引导用户点击右上角「选择线路」主动挑选。
+        if let saved = state.currentRoute {
+            currentRoute = routes.first(where: { $0.id == saved.id })
+        }
+        buildSummaries()
+        if let route = currentRoute {
+            currentProgress = try store.loadProgress(for: route)
+        }
+        recompute()
+        // 历史脏数据清理：早期版本可能在同一天写入多条缓存记录，先收敛成一天一条。
+        deduplicateDailyRecords()
+        // 伙伴线路进度同样去重：(伙伴, 线路) 只保留一条，避免查询命中 0 里程的那条。
+        deduplicateCompanionProgress()
+        hasLoadedLocalState = true
+    }
+
+    /// 幂等地确保本地状态已装载。
+    ///
+    /// 健康数据后台投递唤醒时界面可能没有出现（`loadAll` 不会跑），
+    /// 此时若直接同步，`currentRoute` 还是 nil，增量会被按"当时没有选中线路"丢弃。
+    func loadLocalStateIfNeeded() async {
+        guard !hasLoadedLocalState else { return }
+        do {
+            try await loadLocalState()
         } catch {
             errorMessage = describe(error)
         }
@@ -482,6 +507,9 @@ final class MainViewModel {
             try? await Task.sleep(for: Self.observationDebounce)
             if Task.isCancelled { return }
             await syncFromHealth()
+            // 健康数据变化（含后台投递唤醒）走同一条收尾链路：由 App 层装配
+            // （见 JourneySyncCoordinator.bindBackgroundSync），界面不出现时也照样跑。
+            await onObservedSyncFinished?()
         }
     }
 

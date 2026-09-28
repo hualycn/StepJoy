@@ -16,6 +16,9 @@ private let appLogger = Logger(subsystem: "cn.hualy.app.StepJoy", category: "app
 @main
 struct StepJoyApp: App {
     let sharedModelContainer: ModelContainer
+    /// App 级依赖：在 App 启动时就装配好（而不是等界面出现），
+    /// 这样健康数据后台投递唤醒时也已经有实例在监听、收尾链路也已经挂好。
+    @State private var environment: AppEnvironment
 
     init() {
         let schema = Schema([
@@ -53,11 +56,17 @@ struct StepJoyApp: App {
         } catch {
             appLogger.error("内置线路种子写入失败: \(error.localizedDescription, privacy: .public)")
         }
+
+        // 启动即装配并开始监听健康数据（含后台投递注册）。
+        // 只注册观察查询，不会触发任何授权弹窗；真正的取数仍然遵守"用户明确授权后"的既有流程。
+        let environment = AppEnvironment(modelContext: sharedModelContainer.mainContext)
+        environment.startHealthObservation()
+        _environment = State(initialValue: environment)
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(environment: environment)
                 // 外观设置（浅色/深色/跟随系统）。sheet / fullScreenCover 里的内容还要各自
                 // 再贴一次 .appAppearance()，否则已经打开的表单不会跟随变化（原因见 AppAppearance.swift）。
                 .appAppearance()

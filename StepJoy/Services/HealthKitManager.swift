@@ -130,6 +130,14 @@ final class HealthKitManager: HealthDataProvider {
             ]
 
             for quantityType in observedTypes {
+                // 后台投递：App 挂起或被系统回收后，健康库一有新的步数/距离样本就唤醒 App，
+                // 走 MainViewModel 的监听回调 → 同步 → 收尾链路（线路进度、伙伴差距、组件快照）。
+                //
+                // 频率 `.immediate` 只是"申请"：系统会按自己的策略节流（步数通常达不到实时），
+                // 但不会丢数据——漏掉的样本由增量锚点查询在下次同步时补计。
+                // 需要 Info.plist 的 UIBackgroundModes 含 healthkit，否则这里会失败（忽略错误即可）。
+                self.store.enableBackgroundDelivery(for: quantityType, frequency: .immediate) { _, _ in }
+
                 let query = HKObserverQuery(
                     sampleType: quantityType,
                     predicate: nil

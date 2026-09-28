@@ -11,20 +11,27 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
+    /// App 层装配好的依赖（后台投递需要在界面出现前就完成装配，见 AppEnvironment）。
+    /// nil 时回退到"界面内懒装配"，仅供 Preview / 单测使用。
+    var environment: AppEnvironment? = nil
+
     @Environment(\.modelContext) private var modelContext
-    @State private var viewModel: MainViewModel?
-    @State private var companionService: CompanionProgressService?
+    @State private var fallbackEnvironment: AppEnvironment?
 
     var body: some View {
         Group {
-            if let viewModel, let companionService {
-                RootTabView(viewModel: viewModel, companionService: companionService)
+            if let resolved = environment ?? fallbackEnvironment {
+                RootTabView(
+                    viewModel: resolved.viewModel,
+                    companionService: resolved.companionService,
+                    coordinator: resolved.coordinator
+                )
             } else {
                 ProgressView()
                     .task {
-                        let container = AppContainer(modelContext: modelContext)
-                        viewModel = container.makeMainViewModel()
-                        companionService = container.makeCompanionService()
+                        let built = AppEnvironment(modelContext: modelContext)
+                        built.startHealthObservation()
+                        fallbackEnvironment = built
                     }
             }
         }
