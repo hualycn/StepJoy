@@ -380,6 +380,78 @@ final class CompanionProgressTests: XCTestCase {
         XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
     }
 
+    /// 回归：跨天结算发生在 6:00 之后时，今天的量仍从当天 6:00 起算。
+    ///
+    /// 线上表现：当天第一次打开 App 是 07:20，08:10 看伙伴页只显示约 310 步
+    /// （按 07:20→08:10 的 50 分钟算）；正确口径是 6:00→08:10 的 130 分钟
+    /// （目标 6000 → 6000 × 130/960 ≈ 813 步）。
+    func testCrossDaySettleAfterSixAMCreditsFromSixAM() throws {
+        let context = try makeContext()
+        let companion = makeCompanion()
+        let route = makeRoute(name: "线路")
+        context.insert(companion)
+        context.insert(route)
+
+        // 昨天 20:00 切入（切入即起算），23:50 结算：昨天只计入 20:00–22:00 这 2 小时。
+        let progress = service.ensureProgress(
+            companion: companion,
+            route: route,
+            context: context,
+            now: day(offset: -1, hour: 20)
+        )
+        service.settle(
+            context: context,
+            companion: companion,
+            route: route,
+            now: day(offset: -1, hour: 23, minute: 50)
+        )
+        let yesterdayCredited = meters(steps: 6000) * ratio(hours: 2)
+        XCTAssertEqual(progress.totalDistance, yesterdayCredited, accuracy: 0.001)
+
+        // 今天 08:10 才第一次结算：今天的量必须从 6:00 起算，而不是从此刻起算。
+        service.settle(context: context, companion: companion, route: route, now: today(hour: 8, minute: 10))
+        let todayCredited = meters(steps: 6000) * ratio(hours: 130.0 / 60)
+        XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
+        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
+        XCTAssertEqual(progress.totalDistance, yesterdayCredited + todayCredited, accuracy: 0.001)
+        // 界面显示 = round(今日量 / 0.7)：813 步（改之前是 310 步左右）。
+        XCTAssertEqual(Int(((progress.todayMovement ?? 0) / 0.7).rounded()), 813)
+    }
+
+    /// 一整天没打开 App、晚上才打开：接受"一次性补上 6:00→现在"的跳变。
+    ///
+    /// 这是与「跨天补历史几天」同一条取舍：伙伴在 6:00–22:00 匀速推进，
+    /// 不应该因为用户没打开 App 就少走一段。
+    func testCrossDayFirstSettleInEveningCreditsWholeElapsedWindow() throws {
+        let context = try makeContext()
+        let companion = makeCompanion()
+        let route = makeRoute(name: "线路")
+        context.insert(companion)
+        context.insert(route)
+
+        // 昨天 6:00 切入并结满整天（16 小时）。
+        let progress = service.ensureProgress(
+            companion: companion,
+            route: route,
+            context: context,
+            now: day(offset: -1, hour: 6)
+        )
+        service.settle(
+            context: context,
+            companion: companion,
+            route: route,
+            now: day(offset: -1, hour: 23, minute: 50)
+        )
+        XCTAssertEqual(progress.totalDistance, meters(steps: 6000), accuracy: 0.001)
+
+        // 今天 20:00 才第一次结算：今天 6:00–20:00（14 小时）一次性补上。
+        service.settle(context: context, companion: companion, route: route, now: today(hour: 20))
+        let todayCredited = meters(steps: 6000) * ratio(hours: 14)
+        XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
+        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
+        XCTAssertEqual(progress.totalDistance, meters(steps: 6000) + todayCredited, accuracy: 0.001)
+    }
+
     /// 切走线路冻结、隔 6 天回来不白走：回来时位置原样保留，且当天只从切入时刻起算。
     func testRouteSwitchFreezesAndResumesWithoutBackfill() throws {
         let context = try makeContext()
@@ -713,7 +785,7 @@ final class CompanionProgressTests: XCTestCase {
     // MARK: - 旧版记录迁移
 
     /// 旧版记录（没有 settledAt / 今日目标段字段）迁移：位置不丢，
-    /// 并以 updatedAt 为锚点按旧口径补齐跨天部分，今日从当下起算。
+    /// 并以 updatedAt 为锚点补齐跨天部分；今天的量与跨天同口径，从当天 6:00 起算。
     func testLegacyRecordMigratesWithoutLosingPosition() throws {
         let context = try makeContext()
         let companion = makeCompanion()
@@ -740,16 +812,18 @@ final class CompanionProgressTests: XCTestCase {
 
         service.settle(context: context, companion: companion, route: route, now: today(hour: 14))
 
-        // 5,000（旧累计）+ [2 天前 12:00, 今天 0 点) 的 1 + 10/16 天。
+        // 5,000（旧累计）+ [2 天前 12:00, 今天 0 点) 的 1 + 10/16 天 + 今天 6:00–14:00（8 小时）。
+        let backfill = meters(steps: 6000) * (1 + ratio(hours: 10))
+        let todayCredited = meters(steps: 6000) * ratio(hours: 8)
         XCTAssertEqual(
             progress.totalDistance,
-            5_000 + meters(steps: 6000) * (1 + ratio(hours: 10)),
+            5_000 + backfill + todayCredited,
             accuracy: 0.001
         )
         XCTAssertEqual(progress.todayTargetSteps, 6000)
         XCTAssertEqual(progress.todayTargetResolved, true)
-        XCTAssertEqual(progress.daySegmentStart, today(hour: 14))
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
+        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
     }
 
     // MARK: - 终点

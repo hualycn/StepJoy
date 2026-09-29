@@ -9,7 +9,8 @@
 //  被谁使用：RootTabView（经 AppContainer 组装注入）。
 //
 //  结算口径（settle）：
-//  1. 跨天：把 [settledAt, 今天 0 点) 的历史段按逐日 6:00–22:00 窗口结清加进位置，重置今日字段；
+//  1. 跨天：把 [settledAt, 今天 0 点) 的历史段按逐日 6:00–22:00 窗口结清加进位置，重置今日字段，
+//     并且**今天的量从当天固定的 6:00 起算**（不是"今天第一次结算的时刻"）；
 //  2. 今日量 = prior + 目标步数 × 0.7 × (daySegmentStart → now 落在 6:00–22:00 的时长比例)；
 //  3. delta = 今日量 − todayMovement，位置只加这个差（"重算取差"），因此 settle 天然幂等；
 //  4. 到终点（position ≥ 全程）完全停走：位置不再增长、今日量冻结，跨天仍推进 settledAt 并把今日量归零。
@@ -91,7 +92,7 @@ struct CompanionProgressService {
     ///
     /// 同时承担三件事：
     /// 1. 跨天：把 [settledAt, 今天 0 点) 的历史段按逐日活跃窗口结清加进位置，并重置今日字段
-    ///    （prior = 0、todayMovement = 0、今日段起点 = max(今天 6:00, now)）；
+    ///    （prior = 0、todayMovement = 0、今日段起点 = **今天 6:00**）；
     /// 2. 解析今日目标：影子模式读不到昨天记录时目标为 0 且保持"未解析"，数据到齐后当天可重结算；
     /// 3. 用"重算取差"推进位置：只把（今日量 − todayMovement）加进位置，所以重复调用不会重复累加。
     ///
@@ -110,7 +111,9 @@ struct CompanionProgressService {
         let calendar = Calendar.current
         let totalDistance = max(route.totalDistance, 0)
         let todayStart = calendar.startOfDay(for: now)
-        let todaySegmentStart = activeSegmentStart(for: now)
+        // 今天的目标段起点固定为活跃窗口起点（6:00）：跨天重置、旧记录迁移都用它。
+        // 需要"从当下重新起算"的场景（新记录 / 切入 / 切走回来 / 改目标重定段）另有 activeSegmentStart(for:)。
+        let todayWindowStart = windowStart(for: now)
 
         var position = progress.totalDistance
         var todayMovement = progress.todayMovement ?? 0
@@ -131,16 +134,21 @@ struct CompanionProgressService {
             )
             todayMovement = 0
             prior = 0
-            segmentStart = nil
+            // 今天的量必须从当天固定的 6:00 起算，而不是"今天第一次结算的时刻"。
+            // 用后者会把 [今天 6:00, 首次结算) 这段时间白扔：例如当天第一次打开 App 是 07:20，
+            // 08:10 时只按 50 分钟结算（目标 6000 显示约 310 步），而正确值是 130 分钟（约 813 步）。
+            // 代价（已确认接受）：如果一整天没打开 App、晚上才打开，会在打开这一刻把
+            // [今天 6:00, now] 的量一次性补上，位置跳一段——与"跨天补历史几天"同一取舍。
+            segmentStart = todayWindowStart
         }
 
-        // 旧记录（今日段字段引入前）没有记录段起点：放弃投影，今日从当下（或今天 6:00）起算。
+        // 旧记录（今日段字段引入前）没有记录段起点：与跨天同口径，今天从 6:00 起算。
         if segmentStart == nil {
-            segmentStart = todaySegmentStart
+            segmentStart = todayWindowStart
             prior = 0
             todayMovement = 0
         }
-        let resolvedSegmentStart = segmentStart ?? todaySegmentStart
+        let resolvedSegmentStart = segmentStart ?? todayWindowStart
 
         // 2. 解析今日目标：影子模式取"用户昨天的步数"，读不到记录时目标 0（当天休息）且标记未解析。
         let shadowSource = calendar.date(byAdding: .day, value: -1, to: todayStart)
@@ -529,14 +537,21 @@ struct CompanionProgressService {
 
     /// 今日目标段的起点：今天活跃窗口起点（6:00）与给定时刻的较晚者。
     private func activeSegmentStart(for date: Date) -> Date {
+        max(windowStart(for: date), date)
+    }
+
+    /// 今天活跃窗口的固定起点（6:00），不随结算时刻变化。
+    ///
+    /// 跨天重置与"旧记录迁移"用它：伙伴在 6:00–22:00 内按时间匀速推进，
+    /// 所以今天的量应当从 6:00 起算，而不是从"今天第一次打开 App 的时刻"起算。
+    private func windowStart(for date: Date) -> Date {
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: date)
-        let windowStart = calendar.date(
+        return calendar.date(
             byAdding: .hour,
             value: CompanionProgressCalculator.activeStartHour,
             to: todayStart
         ) ?? todayStart
-        return max(windowStart, date)
     }
 
     /// 位置对应的累计步数（按每步 0.7 米估算，仅作记录展示用）。
