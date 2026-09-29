@@ -23,6 +23,18 @@ import HealthKit
 final class HealthKitManager: HealthDataProvider {
     private let store: HKHealthStore
 
+    /// 按自然日统计区间时使用的谓词选项：**样本归它"开始"的那一天**。
+    ///
+    /// HealthKit 默认的 `HKQueryOptions` 是「时间段有交集即命中」（见 HKQuery.h：
+    /// `HKQueryOptionNone` = "The sample's time period must overlap with the predicate's time period"），
+    /// 于是「昨天 23:5x 开始、今天 0:0x 结束」这类跨午夜样本会被**整条**计入今天，
+    /// 也会被整条计入昨天（同一条样本被两天各算一次）。
+    ///
+    /// 症状：跨天后用户还没出门，"今日步数 / 今日距离"却从 0 跳成一个非零值，
+    /// 而且往往不在 0 点整发生——手表 / 手环 App 的数据通常凌晨才写进健康库。
+    /// 用 `strictStartDate` 后每条样本只属于它开始的那一天，与「健康」App 的按日口径一致。
+    static let dayAlignedOptions: HKQueryOptions = [.strictStartDate]
+
     /// 保护 observerQueries / onChange 的串行队列（HKObserverQuery 回调可能在任意线程）。
     private let observerQueue = DispatchQueue(label: "stepjoy.healthkit.observer")
     private var observerQueries: [HKObserverQuery] = []
@@ -179,7 +191,13 @@ final class HealthKitManager: HealthDataProvider {
         unit: HKUnit
     ) async throws -> Double {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Double, Error>) in
-            let predicate = HKQuery.predicateForSamples(withStart: from, end: to, options: [])
+            // 按日统计（今日 / 某一天 / 近 7 天）必须用「样本起点落在区间内」的口径，
+            // 否则跨午夜样本会被整条算进新的一天，让"今日"凭空多出一截（口径说明见 dayAlignedOptions）。
+            let predicate = HKQuery.predicateForSamples(
+                withStart: from,
+                end: to,
+                options: Self.dayAlignedOptions
+            )
             let query = HKStatisticsQuery(
                 quantityType: quantityType,
                 quantitySamplePredicate: predicate,

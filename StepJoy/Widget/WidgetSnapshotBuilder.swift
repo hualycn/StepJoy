@@ -25,6 +25,13 @@ enum WidgetSnapshotBuilder {
         var todayDistance: Double = 0
         var todayCalories: Double = 0
         var todayActiveMinutes: Int = 0
+        /// 「今日」这几个值是不是**今天**读到过的（来自 MainViewModel.hasFreshTodayData）。
+        ///
+        /// 为什么快照也要看这个标记：`todaySteps` 等值是内存态，跨天后只有"当日读取成功"才会被覆盖。
+        /// 在 00:00 到当天第一次成功读取之间，它们还是昨天的数字；组件按 `dayStart` 判断跨天只能兜住
+        /// "条目日期和快照日期不同"的情况，一旦快照是跨天后才写的，昨天的数字就会被当成今天写进组件
+        /// （组件随即以"今天日期 + 昨天步数"渲染）。这里跟随界面口径：没读到就不给数字。
+        var isTodayDataFresh: Bool = true
         /// 当前选中线路；未选择时为 nil。
         var route: Route?
         /// 用户在当前线路上的累计距离（米）。
@@ -57,12 +64,14 @@ enum WidgetSnapshotBuilder {
 
     static func make(_ input: Input) -> WidgetSnapshot {
         let dayStart = input.calendar.startOfDay(for: input.now)
+        // 没读到今天的值时按 0 写：宁可组件显示"新的一天还没数据"，也不能把昨天的数字挂到今天名下。
+        let hasTodayData = input.isTodayDataFresh
         let today = TodaySnapshot(
-            steps: input.todaySteps,
-            distanceM: input.todayDistance,
+            steps: hasTodayData ? input.todaySteps : 0,
+            distanceM: hasTodayData ? input.todayDistance : 0,
             goal: input.dailyStepGoal,
-            kcal: input.todayCalories,
-            activeMinutes: input.todayActiveMinutes
+            kcal: hasTodayData ? input.todayCalories : 0,
+            activeMinutes: hasTodayData ? input.todayActiveMinutes : 0
         )
 
         return WidgetSnapshot(

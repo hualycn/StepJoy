@@ -183,6 +183,34 @@ final class WidgetSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snapshot.dayStart, calendar.startOfDay(for: now))
     }
 
+    /// 回归：跨天后还没读到今天的数据时，快照不能把昨天的步数挂在今天名下。
+    ///
+    /// 场景：App 整夜在前台，00:05 组件的今日步数先归零（正确），随后 App 在当天第一次同步完成前
+    /// 又写了一次快照——`todaySteps` 还是昨天的 8,000。组件按 `dayStart` 判断跨天兜不住这种情况
+    /// （快照本身就是跨天后写的），于是又会显示"今天 8,000 步"。
+    func testStaleTodayValuesAreZeroedWhenTodayHasNotBeenRead() {
+        let snapshot = WidgetSnapshotBuilder.make(
+            .init(
+                now: now,
+                dailyStepGoal: 6000,
+                todaySteps: 8_000,
+                todayDistance: 6_000,
+                todayCalories: 320,
+                todayActiveMinutes: 80,
+                isTodayDataFresh: false,
+                calendar: calendar
+            )
+        )
+
+        XCTAssertEqual(snapshot.today.steps, 0, "没读到今天的值就不能把昨天的步数写进组件")
+        XCTAssertEqual(snapshot.today.distanceM, 0, accuracy: 0.001)
+        XCTAssertEqual(snapshot.today.kcal, 0, accuracy: 0.001)
+        XCTAssertEqual(snapshot.today.activeMinutes, 0)
+        // 目标与日期照常带上：组件仍要显示新一天的目标环。
+        XCTAssertEqual(snapshot.today.goal, 6000)
+        XCTAssertEqual(snapshot.dayStart, calendar.startOfDay(for: now))
+    }
+
     /// 超额达成照实显示 124%，不四舍五入成 100%。
     func testGoalPercentKeepsOvershoot() {
         let today = TodaySnapshot(steps: 7412, distanceM: 5400, goal: 6000, kcal: 268, activeMinutes: 32)

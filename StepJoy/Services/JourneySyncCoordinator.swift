@@ -242,6 +242,9 @@ final class JourneySyncCoordinator {
             todayDistance: viewModel.todayDistance,
             todayCalories: viewModel.todayCalories,
             todayActiveMinutes: viewModel.todayActiveMinutes,
+            // 组件与界面同一口径：没读到今天的值时不给数字（见 WidgetSnapshotBuilder.Input.isTodayDataFresh），
+            // 否则跨天后第一笔快照会把昨天的步数挂在今天名下。
+            isTodayDataFresh: viewModel.hasFreshTodayData,
             route: currentRoute,
             userDistance: userDistance,
             progressResult: viewModel.progressResult,

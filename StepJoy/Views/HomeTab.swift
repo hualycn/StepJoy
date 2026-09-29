@@ -331,7 +331,7 @@ struct HomeTab: View {
                         symbol: companion == nil ? "figure.walk" : "pawprint.fill",
                         tint: companionGap.tint,
                         title: companion == nil ? "今日步数" : "伙伴差距",
-                        value: companion == nil ? "\(Formatters.steps(todaySteps)) 步" : companionGap.value,
+                        value: companion == nil ? todayStepsText : companionGap.value,
                         valueColor: companionGap.valueColor
                     )
                 }
@@ -725,6 +725,14 @@ struct HomeTab: View {
     private var displayTodaySteps: String {
         guard !isLoading, todayDataFresh else { return "—" }
         return Formatters.steps(todaySteps)
+    }
+
+    /// 主卡里那格「今日步数」：与下方今日步数卡同一口径。
+    /// 之前这里直接读 `todaySteps`，跨天后（或当日读取失败时）内存里还留着昨天的数字，
+    /// 于是同一屏上"卡片显示 —、主卡却写着昨天的步数"，看起来像步数自己变了。
+    private var todayStepsText: String {
+        guard !isLoading, todayDataFresh else { return "—" }
+        return "\(Formatters.steps(todaySteps)) 步"
     }
 
     /// 次级指标合并成一行，避免与上方数字重复标题。
