@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SEED = ROOT / "StepJoy/Models/SeedData.swift"
+SEED = ROOT / "StepJoy/Features/Journey/Models/SeedData.swift"
 
 RATIO_WARN_LOW = 0.15
 RATIO_ERROR_HIGH = 1.2
