@@ -1,42 +1,48 @@
-name: iOS Build
+name: StepJoy iOS
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'codex/**']
   pull_request:
 
 jobs:
-  build:
-    # 工程使用 Xcode 26 的工程格式（objectVersion 110）与 iOS 17.6 部署目标。
-    # 若托管 runner 的 Xcode 版本偏低导致编译失败，请换用带新版 Xcode 的镜像或自托管 runner。
+  test:
     runs-on: macos-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
-      - name: 选择可用的最新 Xcode
+      - name: Validate route data
+        run: python3 -B support/validate_routes.py
+
+      - name: Select Xcode and iPhone simulator
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
           xcodebuild -version
+          python3 - <<'PY'
+          import json, os, subprocess
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "--json"]
+          ))["devices"]
+          phones = [
+              (tuple(map(int, runtime.split("iOS-")[1].split("-"))), item["name"], item["udid"])
+              for runtime, items in devices.items() if ".iOS-" in runtime
+              for item in items if item["name"].startswith("iPhone")
+          ]
+          version, name, udid = max(phones)
+          print(name, version)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print(f"SIMULATOR_ID={udid}", file=env)
+          PY
 
-      - name: 编译 App 与测试目标（只编译，不运行测试）
+      - name: Run unit and UI tests
         run: |
-          xcodebuild build-for-testing \
-            -project StepJoy.xcodeproj \
-            -scheme StepJoy \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project StepJoy.xcodeproj -scheme StepJoy \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO -derivedDataPath build
 
-      # 单元测试曾因"ModelContainer 提前释放"整片崩溃，现已修复（见 StepJoyTests/TestModelContainer.swift）。
-      # 本地跑通 `xcodebuild test` 一遍后，把下面这段的注释去掉即可纳入 CI：
-      #
-      # - name: 运行单元测试
-      #   run: |
-      #     xcodebuild test \
-      #       -project StepJoy.xcodeproj \
-      #       -scheme StepJoy \
-      #       -destination 'platform=iOS Simulator,name=iPhone 17' \
-      #       -derivedDataPath build \
-      #       CODE_SIGNING_ALLOWED=NO \
-      #       -only-testing:StepJoyTests
+      - name: Build unsigned release
+        run: |
+          xcodebuild build -project StepJoy.xcodeproj -scheme StepJoy \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO

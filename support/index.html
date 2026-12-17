@@ -145,8 +145,8 @@ footer a:hover{color:var(--accent-deep)}
     <p class="hero-sub" data-lang="zh">遇到问题？先看看下面的常见问题与排查步骤；如果仍无法解决，欢迎随时联系我们。</p>
     <p class="hero-sub" data-lang="en">Running into trouble? Check the FAQ and troubleshooting steps below; if you still need help, feel free to contact us.</p>
     <div class="meta-chips">
-      <span class="chip"><b data-lang="zh">适用版本</b><b data-lang="en">App version</b><span data-lang="zh">：V1.0 及以上</span><span data-lang="en">: V1.0 or later</span></span>
-      <span class="chip"><b data-lang="zh">支持系统</b><b data-lang="en">Requires</b>：iOS 17+</span>
+      <span class="chip"><b data-lang="zh">适用版本</b><b data-lang="en">App version</b><span data-lang="zh">：2.0</span><span data-lang="en">: 2.0</span></span>
+      <span class="chip"><b data-lang="zh">支持系统</b><b data-lang="en">Requires</b>：iOS 17.6+</span>
       <span class="chip"><b data-lang="zh">数据说明</b><b data-lang="en">Data</b><span data-lang="zh">：仅本地，绝不上传</span><span data-lang="en">: on-device only, never uploaded</span></span>
     </div>
   </header>
@@ -166,10 +166,10 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">如何授权 StepJoy 读取健康数据？</span><span data-lang="en">How do I authorize StepJoy to read my health data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>首次打开 App 时会弹出健康权限请求，点击「允许」即可读取<b>步数</b>与<b>步行 / 跑步距离</b>。</p>
+        <p>在引导页点「授权并继续」，允许读取<b>步数</b>与<b>步行和跑步距离</b>。也可暂时跳过，之后在首页授权。</p>
         <p>如果之前选择了拒绝，可以这样重新开启：打开 iOS「设置 &gt; 隐私与安全性 &gt; 健康 &gt; StepJoy」，打开「步数」与「步行 + 跑步距离」的读取权限，再回到 App 即可。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>On first launch, StepJoy asks for permission to read <b>step count</b> and <b>walking + running distance</b>. Tap Allow to proceed.</p>
+        <p>During setup, choose to authorize access to <b>step count</b> and <b>walking and running distance</b>. You can skip this step and grant access later from Home.</p>
         <p>If you previously denied access, re-enable it in iOS Settings &gt; Privacy &amp; Security &gt; Health &gt; StepJoy — turn on Step Count and Walking + Running Distance — then return to the App.</p>
       </div></div>
     </div>
@@ -183,14 +183,14 @@ footer a:hover{color:var(--accent-deep)}
         <ul>
           <li>检查健康授权是否已开启（见上一条）；</li>
           <li>打开系统「健康」App，确认里面有步数记录；</li>
-          <li>StepJoy 以<b>安装 App 之后</b>为起点累计数据，安装前的历史数据不会计入；</li>
+          <li>线路只统计选中期间的运动。首页的今日和近七天汇总可以包括选线之前的运动。</li>
           <li>完全退出 App 后重新打开，触发一次重新读取。</li>
         </ul>
       </div><div class="faq-a-inner" data-lang="en">
         <ul>
           <li>Check that health access is enabled (see previous question);</li>
           <li>Open the Health app and confirm it contains step records;</li>
-          <li>StepJoy accumulates data starting from <b>when the App was installed</b>; older history is not counted;</li>
+          <li>Route progress only includes activity while the route was selected. Today’s and weekly totals can include earlier activity.</li>
           <li>Quit the App completely and reopen it to trigger a refresh.</li>
         </ul>
       </div></div>
@@ -202,10 +202,10 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">线路进度是怎么计算的？</span><span data-lang="en">How is my route progress calculated?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>StepJoy 把你自安装以来的累计步行 / 跑步距离映射到当前选中的线路上，显示你<b>所处的路段</b>、<b>距下一节点的剩余距离</b>以及<b>整条线路的完成百分比</b>。</p>
+        <p>步里按运动开始时选中的线路累计步行和跑步距离，显示你<b>所处的路段</b>、<b>距下一节点的剩余距离</b>以及<b>整条线路的完成百分比</b>。</p>
         <p>无需开启定位，也无需一直打开 App——数据由系统健康记录自动统计，打开 App 时即可看到最新进度。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>StepJoy maps your accumulated walking + running distance since installation onto the selected route, showing your <b>current segment</b>, the <b>distance to the next landmark</b>, and your <b>overall completion percentage</b>.</p>
+        <p>StepJoy credits walking and running distance to the route selected when the activity began, showing your <b>current segment</b>, the <b>distance to the next landmark</b>, and your <b>overall completion percentage</b>.</p>
         <p>No location access is needed, and the App doesn't need to stay open — data is collected automatically by the system health records and shown whenever you open StepJoy.</p>
       </div></div>
     </div>
@@ -228,9 +228,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">StepJoy 会上传我的数据吗？</span><span data-lang="en">Does StepJoy upload my data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>不会。StepJoy 是<b>单机应用</b>：无账号、无后端、无网络上报。健康数据仅在你的设备本机处理，绝不上传，也不会与任何第三方共享。</p>
+        <p>不会。StepJoy 是<b>单机应用</b>：无账号、无后端、无网络上报。健康数据仅在你的设备本机处理，不上传服务器。步里与自己的小组件在本机共享汇总快照和显示偏好。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>No. StepJoy runs entirely <b>on-device</b>: no account, no backend, and no network transmission. Health data is processed only on your device — it is never uploaded or shared with any third party.</p>
+        <p>No. StepJoy runs entirely <b>on-device</b>: no account, no backend, and no network transmission. Health data is processed only on your device — it is never uploaded. StepJoy shares summary snapshots and preferences with its own widgets on your device.</p>
       </div></div>
     </div>
 
@@ -240,9 +240,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">支持哪些系统与设备？</span><span data-lang="en">What devices and systems are supported?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>支持 <b>iOS 17 及以上</b>的 iPhone。请确保系统「健康」App 正常开启并记录步数。</p>
+        <p>支持 <b>iOS 17.6 及以上</b>的 iPhone。请确保系统「健康」App 正常开启并记录步数。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>StepJoy supports iPhones running <b>iOS 17 or later</b>. Please make sure the Health app is enabled and recording steps on your device.</p>
+        <p>StepJoy supports iPhones running <b>iOS 17.6 or later</b>. Please make sure the Health app is enabled and recording steps on your device.</p>
       </div></div>
     </div>
 
@@ -252,9 +252,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">如何清除或重置我的数据？</span><span data-lang="en">How do I clear or reset my data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>卸载 App，或在「设置 &gt; 通用 &gt; iPhone 储存空间」中删除 StepJoy 及其数据，即可清除全部本地进度。健康数据本身由系统「健康」App 管理，卸载 StepJoy 不会影响它。</p>
+        <p>在步里的「设置」中可单独重置当前线路，保留伙伴位置和日记。卸载 App，或在「设置 &gt; 通用 &gt; iPhone 储存空间」中删除 StepJoy 及其数据，即可清除全部本地进度。健康数据本身由系统「健康」App 管理，卸载 StepJoy 不会影响它。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>Uninstall the App, or delete StepJoy and its data under Settings &gt; General &gt; iPhone Storage, to erase all local progress. Your health data itself is managed by the Health app and is unaffected by uninstalling StepJoy.</p>
+        <p>Reset the current route in Settings to keep companion positions and diaries. Uninstall the App, or delete StepJoy and its data under Settings &gt; General &gt; iPhone Storage, to erase all local progress. Your health data itself is managed by the Health app and is unaffected by uninstalling StepJoy.</p>
       </div></div>
     </div>
 
@@ -264,9 +264,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">会不会很耗电？</span><span data-lang="en">Does StepJoy drain my battery?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>基本不会。StepJoy <b>无后台常驻</b>、不使用定位；步数数据来自系统健康记录，仅在打开 App 时读取与展示。</p>
+        <p>步里不使用定位，也不在后台持续运行。系统可能在健康数据变化时唤醒步里，同步步数、距离和组件汇总。你也可以下拉刷新。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>Hardly. StepJoy has <b>no background processes</b> and does not use location; steps come from system health records and are only read and displayed while the App is open.</p>
+        <p>StepJoy does not track location or run continuously. The system can wake the app when health data changes to update steps, distance and widget summaries. You can also pull to refresh.</p>
       </div></div>
     </div>
   </section>
@@ -306,8 +306,8 @@ footer a:hover{color:var(--accent-deep)}
         <ol class="step-list">
           <li data-lang="zh">确认顶部当前选中的线路，进度只累加到当前线路</li>
           <li data-lang="en">Check which route is selected at the top — progress only accumulates on the current route</li>
-          <li data-lang="zh">确认数据起点：StepJoy 以安装 App 之后的运动数据计算</li>
-          <li data-lang="en">Confirm the starting point: StepJoy counts activity accumulated after the App was installed</li>
+          <li data-lang="zh">确认运动开始时已选择线路。晚到的数据归入当时选中的线路。</li>
+          <li data-lang="en">Check which route was selected when the activity began. Late records count toward that route.</li>
           <li data-lang="zh">切换线路后，展示的是该线路自己的独立进度，属正常现象</li>
           <li data-lang="en">After switching routes, you see that route's own independent progress — this is expected</li>
         </ol>

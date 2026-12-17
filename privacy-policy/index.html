@@ -133,8 +133,8 @@ footer .foot-line{display:block}
     <p class="hero-sub" data-lang="zh">欢迎使用 StepJoy。我们相信数据属于你自己，并始终以透明、克制的方式处理你的信息。</p>
     <p class="hero-sub" data-lang="en">Welcome to StepJoy. We believe your data belongs to you, and we handle your information transparently and minimally.</p>
     <div class="meta-chips">
-      <span class="chip"><b data-lang="zh">最后更新</b><b data-lang="en">Last updated</b>：2026-09-16</span>
-      <span class="chip"><b data-lang="zh">生效日期</b><b data-lang="en">Effective date</b>：2026-09-16</span>
+      <span class="chip"><b data-lang="zh">最后更新</b><b data-lang="en">Last updated</b>：2026-12-17</span>
+      <span class="chip"><b data-lang="zh">适用版本</b><b data-lang="en">App version</b> 2.0</span>
       <span class="chip">V1.0</span>
     </div>
   </header>
@@ -215,8 +215,8 @@ footer .foot-line{display:block}
           <li>步数（Step Count）；</li>
           <li>步行 / 跑步距离（Walking + Running Distance）。</li>
         </ul>
-        <p>上述数据直接由 Apple 健康（HealthKit）提供，本应用不会在设备之外另行保存原始健康样本。</p>
-        <p><strong>本地使用数据。</strong>你在各条线路上累计的步数、距离与进度。这些数据仅保存在你的设备本地，用于计算和展示线路进度。</p>
+        <p>上述数据直接由 Apple 健康（HealthKit）提供，步里不保存原始健康样本。</p>
+        <p><strong>本地记录。</strong>步里保存每日步数和距离汇总、选线起止时间、分时段的累计量、线路进度和健康同步标记。应用也保存目标、伙伴状态、超越记录、旅行日记和显示偏好。</p>
         <p><strong>我们不收集的信息。</strong>本应用不要求注册，不收集你的姓名、手机号、电子邮箱、通讯录、照片、精确定位、广告标识符（IDFA）等个人信息；不采集设备标识或任何可用于识别你的信息；不嵌入第三方统计、广告或追踪 SDK。</p>
       </div>
       <div class="sec-body" data-lang="en">
@@ -225,8 +225,8 @@ footer .foot-line{display:block}
           <li>Step count;</li>
           <li>Walking + running distance.</li>
         </ul>
-        <p>This data comes directly from Apple Health (HealthKit). The App does not store raw health samples outside your device.</p>
-        <p><strong>Usage data generated locally.</strong> Your accumulated steps, distance, and progress on each route. This data is stored only on your device and is used solely to calculate and display route progress.</p>
+        <p>This data comes directly from Apple Health (HealthKit). StepJoy does not store raw health samples.</p>
+        <p><strong>Local records.</strong> StepJoy stores daily step and distance totals, route selection times, totals for each selected period, route progress and health sync markers. It also stores goals, companion status, overtakes, travel diaries and display preferences.</p>
         <p><strong>What we do not collect.</strong> The App requires no registration and does not collect your name, phone number, email address, contacts, photos, precise location, or advertising identifiers (IDFA). It does not collect device identifiers or any identifying information, and it does not integrate third-party analytics, advertising, or tracking SDKs.</p>
       </div>
     </section>
@@ -240,7 +240,7 @@ footer .foot-line{display:block}
       <div class="sec-body" data-lang="zh">
         <p>我们仅将上述信息用于以下目的：</p>
         <ul>
-          <li>以你首次使用本应用的时间为起点，读取并累计此后的步数与距离，计算你在线路上的位置、节点进度与整体进度；</li>
+          <li>按照运动开始时选中的线路累计进度。未选线时的运动不会记入线路。首页可显示选线前的今日及近七天活动汇总。</li>
           <li>在应用内展示当天及累计的步数与距离；</li>
           <li>优化线路进度计算与本地体验。</li>
         </ul>
@@ -249,7 +249,7 @@ footer .foot-line{display:block}
       <div class="sec-body" data-lang="en">
         <p>We use the information described above only for the following purposes:</p>
         <ul>
-          <li>Using the time you first launched the App as the starting point, reading and accumulating steps and distance since then to calculate your position, node progress, and overall progress along routes;</li>
+          <li>Credit activity to the route selected when the activity began. Activity without a selected route earns no route progress. Daily and weekly summaries may include activity before route selection.</li>
           <li>Displaying your current-day and cumulative steps and distance within the App;</li>
           <li>Improving route progress calculation and the local experience.</li>
         </ul>
@@ -263,13 +263,15 @@ footer .foot-line{display:block}
         <h2 data-lang="zh">信息的存储与保护</h2><h2 data-lang="en">Storage and Security</h2>
       </div>
       <div class="sec-body" data-lang="zh">
-        <p><strong>健康数据。</strong>由 Apple 健康（HealthKit）在你设备上保管。本应用仅按你的授权读取，不将原始健康样本复制到本应用的存储中；本地仅保存由步数 / 距离换算得到的线路进度数值。</p>
-        <p><strong>应用数据。</strong>线路、节点、进度与应用状态使用 Apple SwiftData 持久化存储于本应用在 iOS 中的本地沙盒，受 iOS 系统安全机制保护。</p>
+        <p><strong>健康数据。</strong>原始样本由 Apple 健康管理。步里只在获得授权后读取，不保存原始样本。系统可能在后台通知步里更新活动汇总和线路进度。</p>
+        <p><strong>应用数据。</strong>应用数据库保存在设备上的私有目录中。步里与自己的小组件通过设备上的 App Group 共享汇总快照和显示偏好。快照包含今日活动、目标、近七天汇总、线路进度及伙伴信息。小组件不直接读取健康数据。</p>
+        <p>桌面或锁屏可能展示这些信息。你可以在「菜单 → 组件说明」中隐藏锁屏上的具体步数，或移除组件。</p>
         <p><strong>传输安全。</strong>本应用不向任何服务器传输数据，因此不存在数据在传输过程中被第三方接触的场景。</p>
       </div>
       <div class="sec-body" data-lang="en">
-        <p><strong>Health data.</strong> Stored by Apple Health (HealthKit) on your device. The App reads it only under your authorization and does not copy raw health samples into its own storage; locally, it keeps only route progress figures derived from steps and distance.</p>
-        <p><strong>App data.</strong> Routes, nodes, progress, and app state are persisted locally using Apple SwiftData in the App's iOS sandbox, protected by iOS system security.</p>
+        <p><strong>Health data.</strong> Apple Health manages your original samples. StepJoy reads authorized data without storing the raw samples. The system may wake StepJoy in the background to update activity totals and route progress.</p>
+        <p><strong>App data.</strong> The database stays in the app’s private directory. StepJoy shares a summary snapshot and display preferences with its own widgets through an on-device App Group. The snapshot includes today’s activity, goals, seven-day totals, route progress and companion information. Widgets do not query HealthKit.</p>
+        <p>Information may be visible on your Home Screen or Lock Screen. You can hide exact Lock Screen step counts in the widget guide or remove the widgets.</p>
         <p><strong>Transmission security.</strong> The App does not transmit any data to servers, so no third party can access your data during transmission.</p>
       </div>
     </section>
@@ -307,13 +309,13 @@ footer .foot-line{display:block}
       <div class="sec-body" data-lang="zh">
         <p><strong>撤销健康数据授权。</strong>你可以在 iOS「设置 &gt; 隐私与安全性 &gt; 健康」中随时查看并撤销本应用对健康数据的访问权限。撤销后，本应用将无法读取新的健康数据。</p>
         <p><strong>删除本地数据。</strong>卸载本应用，或在「设置 &gt; 通用 &gt; iPhone 储存空间」中删除本应用及其数据，即可清除全部本地进度数据。</p>
-        <p><strong>查询与更正。</strong>应用内展示的数据均来源于你设备上的 Apple 健康数据与本地进度，你可以直接在 Apple 健康中查看和管理原始健康数据。</p>
+        <p><strong>查询与更正。</strong>应用内展示的数据均来源于你设备上的 Apple 健康数据与本地进度，你可以在 Apple 健康中管理原始数据。删除或下调健康记录不会扣回已获得的线路进度。你可以在设置中重置当前线路。</p>
         <p><strong>联系我们。</strong>如你对个人信息处理有任何疑问或请求，可通过文末联系方式与我们联系，我们将在合理期限内处理。</p>
       </div>
       <div class="sec-body" data-lang="en">
         <p><strong>Revoke health data access.</strong> You can review and revoke the App's access to health data at any time under iOS Settings &gt; Privacy &amp; Security &gt; Health. After revocation, the App can no longer read new health data.</p>
         <p><strong>Delete local data.</strong> Uninstall the App, or delete the App and its data under Settings &gt; General &gt; iPhone Storage, to erase all local progress data.</p>
-        <p><strong>Review and correct.</strong> Data displayed in the App comes from Apple Health data and local progress on your device; you can view and manage the underlying health data directly in Apple Health.</p>
+        <p><strong>Review and correct.</strong> Data displayed in the App comes from Apple Health data and local progress on your device; you can manage your original data in Apple Health. Reducing or deleting a health record does not undo earned route progress. You can reset the current route in Settings.</p>
         <p><strong>Contact us.</strong> If you have any questions or requests regarding the processing of your information, contact us via the details at the end of this Policy and we will respond within a reasonable period.</p>
       </div>
     </section>
@@ -374,7 +376,7 @@ footer .foot-line{display:block}
 
   <footer>
     <span class="foot-line">© 2026 StepJoy</span>
-    <span class="foot-line"><span data-lang="zh">本页面最后更新于 2026 年 9 月 16 日</span><span data-lang="en">This page was last updated on September 16, 2026</span></span>
+    <span class="foot-line"><span data-lang="zh">本页面最后更新于 2026 年 12 月 17 日</span><span data-lang="en">This page was last updated on December 17, 2026</span></span>
   </footer>
 
 </div>
