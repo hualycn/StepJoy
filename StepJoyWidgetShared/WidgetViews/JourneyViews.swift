@@ -72,7 +72,7 @@ struct JourneyLargeView: View {
     /// 底部今日小结（与今日步数组件同一口径）。
     private var todaySummaryText: String {
         guard snapshot.hasTodayData(for: now) else {
-            return "今日待同步 · \(WidgetFormat.lastSyncText(snapshot.generatedAt, now: now))"
+            return "今日待同步 · \(WidgetFormat.lastSyncText(snapshot.healthReadAt, now: now))"
         }
         return "今日 \(Formatters.steps(snapshot.today.steps)) 步 · \(Formatters.kilometers(snapshot.today.distanceM)) km"
     }

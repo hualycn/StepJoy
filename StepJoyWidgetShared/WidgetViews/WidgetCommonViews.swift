@@ -229,11 +229,12 @@ enum WidgetFormat {
     /// 今天 = "20:14"、昨天 = "昨天 22:30"、更早 = "9月27日"（不再带时刻：
     /// 小尺寸头部只剩约 70pt 给这一格，"9月27日 22:30" 在 12 小时制地域会写到 90pt 以上，会把标题挤掉）。
     static func lastSyncShortText(
-        _ date: Date,
+        _ date: Date?,
         now: Date = .now,
         calendar: Calendar = .current,
         locale: Locale = .current
     ) -> String {
+        guard let date else { return "待同步" }
         if calendar.isDate(date, inSameDayAs: now) { return clockText(date, calendar: calendar) }
         if isYesterday(date, now: now, calendar: calendar) {
             return "昨天 \(clockText(date, calendar: calendar))"
@@ -246,11 +247,12 @@ enum WidgetFormat {
     /// 今天 = "上次同步 今天 20:14"（App 今天同步过、但当时还没读到今天的健康数据）、
     /// 昨天 = "上次同步 昨天 22:30"、更早 = "上次同步 9月27日"。
     static func lastSyncText(
-        _ date: Date,
+        _ date: Date?,
         now: Date = .now,
         calendar: Calendar = .current,
         locale: Locale = .current
     ) -> String {
+        guard let date else { return "待同步" }
         if calendar.isDate(date, inSameDayAs: now) {
             return "上次同步 今天 \(clockText(date, calendar: calendar))"
         }

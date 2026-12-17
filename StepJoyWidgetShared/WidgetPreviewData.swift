@@ -2,7 +2,7 @@
 //  WidgetPreviewData.swift
 //  StepJoy / StepJoyWidget 共用
 //
-//  职责：组件画廊/占位预览用的示例快照（数值取自设计稿，与 docs/桌面组件原型.html 一致）。
+//  职责：组件画廊/占位预览用的示例快照。
 //  依赖：WidgetSnapshot。
 //  被谁使用：组件 TimelineProvider 的 placeholder、App 的 DEBUG 组件预览页。
 //
@@ -26,6 +26,7 @@ enum WidgetPreviewData {
         return WidgetSnapshot(
             version: WidgetSnapshot.currentVersion,
             generatedAt: now,
+            healthReadAt: now,
             isAuthorized: true,
             dayStart: dayStart,
             isTodayDataFresh: true,

@@ -37,7 +37,7 @@ struct TodayStepsSmallView: View {
             // 完整说法「上次同步 …」放在底部那一行，避免把标题挤掉。
             WidgetHeader(
                 title: "今日步数",
-                trailing: WidgetFormat.lastSyncShortText(snapshot.generatedAt, now: now)
+                trailing: WidgetFormat.lastSyncShortText(snapshot.healthReadAt, now: now)
             )
             Spacer(minLength: 2)
             HStack(spacing: 0) {
@@ -78,7 +78,7 @@ struct TodayStepsSmallView: View {
 
     private var footText: String {
         // 还没同步今天的数据：这一行就说清楚"什么时候同步过"，而不是催用户走（见 docs 第八章）。
-        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.healthReadAt, now: now) }
         if snapshot.today.isGoalReached { return "已达标 🎉" }
         if snapshot.today.steps == 0 { return "今天也走一走吧" }
         if context.isEvening { return "今天走到这里，很好" }
@@ -135,7 +135,7 @@ struct TodayStepsMediumView: View {
             VStack(alignment: .leading, spacing: 6) {
                 WidgetHeader(
                     title: "今日步数 · 目标 \(Formatters.steps(snapshot.today.goal))",
-                    trailing: WidgetFormat.lastSyncShortText(snapshot.generatedAt, now: now)
+                    trailing: WidgetFormat.lastSyncShortText(snapshot.healthReadAt, now: now)
                 )
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -187,7 +187,7 @@ struct TodayStepsMediumView: View {
 
     /// 没同步到今天的步数时，指标行改成"上次同步 …"：距离/消耗都是按步数估的，没有步数就没有它们。
     private var metricsText: String {
-        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.healthReadAt, now: now) }
         return "\(Formatters.kilometers(snapshot.today.distanceM)) km · \(Int(snapshot.today.kcal.rounded())) kcal · \(snapshot.today.activeMinutes) 分钟"
     }
 
@@ -282,9 +282,9 @@ struct TodayStepsAccessoryRectangularView: View {
     }
 
     private var detailText: String {
-        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.healthReadAt, now: now) }
         if snapshot.today.isGoalReached { return "已达标 🎉 · \(Formatters.kilometers(snapshot.today.distanceM)) km" }
-        if context.hideLockScreenSteps { return "还差 \(snapshot.today.percentText)% 到目标" }
+        if context.hideLockScreenSteps { return "还差 \(snapshot.today.remainingPercentText)% 到目标" }
         return "还差 \(Formatters.steps(snapshot.today.remainingSteps)) 步 · \(Formatters.kilometers(snapshot.today.distanceM)) km"
     }
 }

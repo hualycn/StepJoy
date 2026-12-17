@@ -95,7 +95,7 @@ struct WeeklyMediumView<Toggle: View>: View {
     var body: some View {
         if !snapshot.isAuthorized {
             WidgetUnauthorizedView()
-        } else if snapshot.weekly.isEmpty {
+        } else if knownDays.isEmpty {
             WidgetEmptyView(
                 symbol: "chart.bar",
                 title: "暂无近 7 天数据",
@@ -150,7 +150,7 @@ struct WeeklyMediumView<Toggle: View>: View {
 
                     RoundedRectangle(cornerRadius: 3)
                         .fill(isHighlighted(day) ? WidgetTheme.accent : WidgetTheme.accent.opacity(0.28))
-                        .frame(width: 13, height: barHeight(day))
+                        .frame(width: 13, height: day.hasData ? barHeight(day) : 0)
                         .frame(height: 38, alignment: .bottom)
 
                     Text(WidgetFormat.weekday(day.date))
@@ -194,9 +194,11 @@ struct WeeklyMediumView<Toggle: View>: View {
         }
     }
 
+    private var knownDays: [WeeklyDaySnapshot] { snapshot.weekly.filter(\.hasData) }
+
     private var averageDistance: Double {
-        guard !snapshot.weekly.isEmpty else { return 0 }
-        return snapshot.weekly.reduce(0) { $0 + $1.distanceM } / Double(snapshot.weekly.count)
+        guard !knownDays.isEmpty else { return 0 }
+        return snapshot.weekly.reduce(0) { $0 + $1.distanceM } / Double(knownDays.count)
     }
 
     private var scaleMax: Double {
@@ -214,7 +216,8 @@ struct WeeklyMediumView<Toggle: View>: View {
     }
 
     private func barValueText(_ day: WeeklyDaySnapshot) -> String {
-        context.weeklyMetric == .steps
+        guard day.hasData else { return "—" }
+        return context.weeklyMetric == .steps
             ? Formatters.steps(day.steps)
             : Formatters.kilometers(day.distanceM)
     }
@@ -223,7 +226,7 @@ struct WeeklyMediumView<Toggle: View>: View {
         switch context.weeklyMetric {
         case .steps:
             let total = snapshot.weekly.reduce(0) { $0 + $1.steps }
-            let average = snapshot.weekly.isEmpty ? 0 : total / snapshot.weekly.count
+            let average = knownDays.isEmpty ? 0 : total / knownDays.count
             return "合计 \(Formatters.steps(total)) 步 · 日均 \(Formatters.steps(average)) 步"
         case .distance:
             let total = snapshot.weekly.reduce(0) { $0 + $1.distanceM }

@@ -18,6 +18,7 @@ enum WidgetSnapshotBuilder {
     /// 生产快照所需的全部输入（由 RootTabView 从 MainViewModel 与 SwiftData 取出）。
     struct Input {
         var now: Date = .now
+        var healthReadAt: Date?
         /// 是否已获得健康数据授权（false 时全部组件走"去授权"降级）。
         var isAuthorized: Bool = true
         var dailyStepGoal: Int = 6000
@@ -78,6 +79,7 @@ enum WidgetSnapshotBuilder {
         return WidgetSnapshot(
             version: WidgetSnapshot.currentVersion,
             generatedAt: input.now,
+            healthReadAt: input.healthReadAt,
             isAuthorized: input.isAuthorized,
             dayStart: dayStart,
             isTodayDataFresh: hasTodayData,
@@ -148,11 +150,13 @@ enum WidgetSnapshotBuilder {
     // MARK: - 近 7 天
 
     private static func makeWeekly(_ input: Input) -> [WeeklyDaySnapshot] {
-        let sorted = input.weekly
-            .sorted { $0.date < $1.date }
-            .suffix(7)
-            .map { WeeklyDaySnapshot(date: $0.date, steps: $0.steps, distanceM: $0.distance) }
-        return Array(sorted)
+        let days = input.weekly.map { record in
+            let today = input.calendar.isDate(record.date, inSameDayAs: input.now)
+            let known = today ? input.isTodayDataFresh : record.hasData
+            return WeeklyDaySnapshot(date: record.date, steps: known ? record.steps : 0,
+                                     distanceM: known ? record.distance : 0, hasData: known)
+        }
+        return WidgetSnapshot.week(days, ending: input.now, calendar: input.calendar)
     }
 
     // MARK: - 换条线路走

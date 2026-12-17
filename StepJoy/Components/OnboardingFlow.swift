@@ -123,13 +123,8 @@ struct OnboardingFlow: View {
             Spacer()
             Button(action: { step = Step.healthAuthorization.rawValue }) {
                 Text("开始")
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.themeAccentFill)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
+            .buttonStyle(PrimaryActionStyle())
             .padding(.horizontal, 40)
             .padding(.bottom, 40)
         }
@@ -187,6 +182,7 @@ struct OnboardingFlow: View {
                     // Button 标签里的 .secondary 会解析成半透明强调色（发蓝），必须显式指定次要文字色。
                     .foregroundStyle(Color.themeSecondaryText)
             }
+            .disabled(isRequestingAuthorization)
             .padding(.bottom, 40)
         }
     }
@@ -240,18 +236,16 @@ struct OnboardingFlow: View {
 
             Button(action: { step = Step.companionSelection.rawValue }) {
                 Text("下一步")
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(selectedRoute != nil ? Color.themeAccentText : Color.gray.opacity(0.3))
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
+            .buttonStyle(PrimaryActionStyle())
             .disabled(selectedRoute == nil)
             .padding(.horizontal, 40)
 
             // 允许跳过：与首页"还没有选择线路"的空状态形成可解释的路径。
-            Button(action: { step = Step.companionSelection.rawValue }) {
+            Button(action: {
+                selectedRoute = nil
+                step = Step.companionSelection.rawValue
+            }) {
                 Text("暂时跳过，稍后在线路页选择")
                     .font(.themeBody)
                     .foregroundStyle(Color.themeSecondaryText)
@@ -277,13 +271,8 @@ struct OnboardingFlow: View {
             // 伙伴选择器自带 NavigationStack，用 sheet 呈现，避免嵌套导航栈。
             Button(action: { showCompanionPicker = true }) {
                 Text("选择伙伴")
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.themeAccentFill)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
+            .buttonStyle(PrimaryActionStyle())
             .padding(.horizontal, 40)
             .padding(.top, 8)
 
@@ -372,6 +361,7 @@ struct OnboardingFlow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("onboarding.route.\(route.name)")
     }
 
     private func caption(for route: Route, isChapter: Bool, chapterCount: Int) -> String {
@@ -473,7 +463,7 @@ struct OnboardingFlow: View {
             .padding(.horizontal, 24)
 
             // 首次安装只统计安装之后的数据：写在收口页，避免用户第二天发现"里程比想象中少"。
-            Text("只统计安装之后的运动数据，之前的步数不会计入线路。")
+            Text("选好线路后开始累计。切换线路前的运动仍计入原线路。")
                 .font(.themeCaption)
                 .foregroundStyle(Color.themeSecondaryText)
                 .multilineTextAlignment(.center)
@@ -484,13 +474,8 @@ struct OnboardingFlow: View {
 
             Button(action: { onComplete(selectedRoute, selectedCompanion) }) {
                 Text(selectedRoute == nil ? "先开始，稍后选线路" : "开始走路")
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.themeAccentFill)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             }
+            .buttonStyle(PrimaryActionStyle())
             .padding(.horizontal, 40)
 
             // 跳过选线路的用户在这里还能补选，而不是只能回首页面对空状态。

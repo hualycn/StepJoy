@@ -129,6 +129,7 @@ extension JourneySyncCoordinator {
     func widgetSnapshotInput(now: Date = .now) -> WidgetSnapshotBuilder.Input {
         WidgetSnapshotBuilder.Input(
             now: now,
+            healthReadAt: viewModel.activity.todayReadAt,
             isAuthorized: !viewModel.authorizationDenied,
             dailyStepGoal: appState?.dailyStepGoal ?? 6000,
             todaySteps: viewModel.activity.todaySteps,
@@ -152,7 +153,7 @@ extension JourneySyncCoordinator {
     }
 
     func refreshWidgets(force: Bool = false) {
-        WidgetRefresher.update(widgetSnapshotInput(), force: force)
+        publishWidget?(widgetSnapshotInput(), force)
     }
 
     private func walkedRouteUpdatedAt() -> [UUID: Date] {

@@ -17,16 +17,14 @@ final class DailyStepRecord {
     @Attribute(.unique) var date: Date
     var steps: Int
     var distance: Double
-    /// 该日数据是否已「定稿」。
-    /// - true：日期距今已超过定稿阈值，且已成功从 HealthKit 取过数，之后不再重复查询；
-    /// - false / nil（本字段引入前的旧记录）：每次同步都会重新查 HealthKit 并覆盖缓存，
-    ///   让 Apple Watch 延迟同步等晚到的数据有机会补上。
-    /// 可选类型以兼容旧版存储的轻量迁移（新增属性不强制非空）。
+    /// 无数据的占位只用于图表，不落库。
+    var hasData: Bool
     var isFinalized: Bool
 
-    init(date: Date, steps: Int = 0, distance: Double = 0, isFinalized: Bool = false) {
+    init(date: Date, steps: Int = 0, distance: Double = 0, isFinalized: Bool = false, hasData: Bool = true) {
         self.date = date
         self.steps = steps
+        self.hasData = hasData
         self.distance = distance
         self.isFinalized = isFinalized
     }

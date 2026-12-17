@@ -15,7 +15,6 @@ struct SideMenuListView: View {
     let onOpenSettings: () -> Void
     let onDismiss: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -25,6 +24,7 @@ struct SideMenuListView: View {
                     Button(action: onOpenSettings) {
                         menuRow(icon: "gearshape", title: "设置", subtitle: "每日目标 / 通知 / 数据与隐私")
                     }
+                    .accessibilityIdentifier("menu.settings")
                 }
 
                 Section {
@@ -44,6 +44,7 @@ struct SideMenuListView: View {
                     Button(action: { onSelectSheet(.privacy) }) {
                         menuRow(icon: "hand.raised", title: "隐私政策", subtitle: "数据存在哪、怎么用")
                     }
+                    .accessibilityIdentifier("menu.privacy")
                 }
 
                 Section {
@@ -67,7 +68,7 @@ struct SideMenuListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { dismiss() }) {
+                    Button(action: onDismiss) {
                         Text("完成").fontWeight(.semibold)
                     }
                     .tint(Color.themeAccentText)

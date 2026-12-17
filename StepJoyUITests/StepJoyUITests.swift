@@ -1,43 +1,98 @@
-//
-//  StepJoyUITests.swift
-//  StepJoyUITests
-//
-//  Created by 孙华磊 on 2026/9/15.
-//
+// 验证首次引导、首页、选线、伙伴和设置的真实交互。
+// Debug 启动参数提供独立数据库和健康数据，不改设备权限。
+// 在 iOS 模拟器上运行。
 
 import XCTest
 
+@MainActor
 final class StepJoyUITests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
+    private func application() -> XCUIApplication {
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
-    @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
         let app = XCUIApplication()
-        app.launch()
-
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        app.launchArguments = ["-uiTesting", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        return app
     }
 
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 8), "未找到 \(element)", file: file, line: line)
+        element.tap()
+    }
+
+    private func start(_ app: XCUIApplication, skipRoute: Bool) {
+        app.launch()
+        tap(app.buttons["开始"])
+        tap(app.buttons["暂不授权，先看看"])
+        if skipRoute {
+            tap(app.buttons["暂时跳过，稍后在线路页选择"])
+        } else {
+            tap(app.buttons["onboarding.route.北京中轴线"])
+            tap(app.buttons["下一步"])
         }
+        tap(app.buttons["暂不选择，直接开始"])
+        tap(app.buttons[skipRoute ? "先开始，稍后选线路" : "开始走路"])
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testChooseRouteAfterSkippingAndOpenSettings() {
+        let app = application()
+        start(app, skipRoute: true)
+        tap(app.buttons["home.chooseRoute"])
+        tap(app.descendants(matching: .any)["route.北京中轴线"])
+        tap(app.buttons["修改每日步数目标"])
+        tap(app.buttons["自定义目标…"])
+        let goal = app.alerts.textFields.firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        goal.tap()
+        goal.typeText("0")
+        tap(app.alerts.buttons["确定"])
+        tap(app.buttons["深色"])
+        tap(app.buttons["跟随系统"])
+        tap(app.buttons["完成"])
+        tap(app.tabBars.buttons["线路"])
+        XCTAssertTrue(app.buttons["journey.routePicker"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["journey.routePicker"].label.contains("北京中轴线"))
+        tap(app.buttons["journey.routePicker"])
+        tap(app.descendants(matching: .any)["route.西安城墙环线"])
+        let selected = app.buttons["journey.routePicker"]
+        let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", "西安城墙环线"),
+                                  evaluatedWith: selected)
+        wait(for: [changed], timeout: 6)
+    }
+
+    func testStartJourneyChooseCompanionAdjustPositionAndVisitDiary() {
+        let app = application()
+        start(app, skipRoute: false)
+        tap(app.tabBars.buttons["伙伴"])
+        tap(app.buttons["选择伙伴"])
+        tap(app.buttons["开始同行"])
+        let adjust = app.buttons["调整伙伴位置"]
+        XCTAssertTrue(adjust.waitForExistence(timeout: 6))
+        if !adjust.isHittable { app.swipeUp() }
+        tap(adjust)
+        tap(app.buttons["前进到下一站"])
+        tap(app.buttons["确认调整"])
+        let diary = app.buttons["旅行日记"]
+        if !diary.isHittable { app.swipeUp() }
+        tap(diary)
+        XCTAssertTrue(app.navigationBars["旅行日记"].waitForExistence(timeout: 6))
+    }
+
+    func testMenuAndPrivacy() {
+        let app = application()
+        start(app, skipRoute: true)
+        tap(app.buttons["打开菜单"])
+        tap(app.buttons["menu.privacy"])
+        XCTAssertTrue(app.navigationBars["数据与隐私"].waitForExistence(timeout: 6))
+        tap(app.buttons["完成"])
+        tap(app.buttons["打开菜单"])
+        tap(app.buttons["menu.settings"])
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 6))
+        tap(app.buttons["完成"])
+        XCTAssertTrue(app.buttons["打开菜单"].waitForExistence(timeout: 6))
+    }
+
+    func testLaunchPerformance() {
+        let app = application()
+        measure(metrics: [XCTApplicationLaunchMetric()]) { app.launch() }
     }
 }

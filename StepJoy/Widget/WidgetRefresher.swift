@@ -27,7 +27,6 @@ enum WidgetRefresher {
     static let minimumInterval: TimeInterval = 10 * 60
 
     static func update(_ input: WidgetSnapshotBuilder.Input, force: Bool = false) {
-        guard !AppDiagnostics.isStorageDegraded, !AppEnvironment.isTesting else { return }
         update(input, force: force, defaults: WidgetSnapshotStore.sharedDefaults)
     }
 

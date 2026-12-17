@@ -85,6 +85,11 @@ final class RouteProgressService {
         )
     }
 
+    var segment: SegmentDisplayItem? {
+        RouteDisplayBuilder.segmentDisplay(nodes: displayModel?.nodes ?? [], result: progressResult,
+                                           doneDistance: currentProgress?.totalDistance ?? 0)
+    }
+
     var overallProgressFraction: Double {
         currentRoute?.overallProgressFraction(doneDistance: currentProgress?.totalDistance ?? 0) ?? 0
     }

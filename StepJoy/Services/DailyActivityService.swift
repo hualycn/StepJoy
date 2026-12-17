@@ -59,7 +59,6 @@ final class DailyActivityService {
 
     private func clearToday() {
         todayDataDay = nil
-        todayReadAt = nil
         todaySteps = 0
         todayDistance = 0
         todayCalories = 0
@@ -154,7 +153,7 @@ final class DailyActivityService {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         guard let index = weeklyData.firstIndex(where: { calendar.isDate($0.date, inSameDayAs: today) }) else { return }
-        weeklyData[index] = DailyStepRecord(date: today, steps: todaySteps, distance: todayDistance)
+        weeklyData[index] = DailyStepRecord(date: today, steps: todaySteps, distance: todayDistance, hasData: hasFreshTodayData)
     }
 
     private func refreshRecentAverage() async {
@@ -189,7 +188,7 @@ final class DailyActivityService {
         var result: [DailyStepRecord] = []
         for date in dates {
             if calendar.isDate(date, inSameDayAs: today) {
-                result.append(DailyStepRecord(date: date, steps: todaySteps, distance: todayDistance))
+                result.append(DailyStepRecord(date: date, steps: todaySteps, distance: todayDistance, hasData: hasFreshTodayData))
                 continue
             }
 
@@ -210,7 +209,7 @@ final class DailyActivityService {
                 )
                 result.append(DailyStepRecord(date: date, steps: snapshot.steps, distance: snapshot.distance))
             } else {
-                result.append(cachedForDay ?? DailyStepRecord(date: date, steps: 0, distance: 0))
+                result.append(cachedForDay ?? DailyStepRecord(date: date, hasData: false))
             }
         }
 

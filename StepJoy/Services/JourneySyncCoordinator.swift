@@ -13,6 +13,7 @@ final class JourneySyncCoordinator {
     // 独立启动、预览和测试也需保证容器比上下文及模型活得久。
     private let database: ModelContainer
     let health: HealthDataProvider
+    var publishWidget: ((WidgetSnapshotBuilder.Input, Bool) -> Void)?
     private let queue = SyncQueue()
     private var pendingDelivery: Task<Void, Never>?
     private var observing = false

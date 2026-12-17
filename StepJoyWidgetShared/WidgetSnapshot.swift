@@ -21,14 +21,14 @@ import Foundation
 struct WidgetSnapshot: Codable, Equatable {
     /// 当前快照结构版本。字段增删改后必须自增，旧版本快照会被丢弃。
     ///
-    /// v2：新增 `isTodayDataFresh`（「今日」数字是不是今天读到过的）。旧 v1 快照会被
-    /// `WidgetSnapshotStore.load` 判为不兼容并丢弃，组件先走空态，等 App 下次同步即恢复。
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     var version: Int
-    /// 快照生成时间（App 侧写入时刻），用于「上次同步」提示与陈旧判断。
+    /// 写入快照的时间，只用于刷新节流。
     var generatedAt: Date
-    /// 是否已获得健康数据授权；false 时全部组件走「去授权」降级。
+    /// 上次读到今日汇总的时间，修改目标、外观或线路不会刷新它。
+    var healthReadAt: Date? = nil
+    /// 仅在设备或权限明确不可用时为 false。
     var isAuthorized: Bool
     /// 「今日」数据所属的自然日 00:00（本地时区）。
     var dayStart: Date
@@ -76,6 +76,11 @@ struct TodaySnapshot: Codable, Equatable {
     var isGoalReached: Bool { goal > 0 && steps >= goal }
 
     /// 距目标还差多少步（已达标为 0）。
+    var remainingPercentText: String {
+        guard goal > 0 else { return "—" }
+        return String(Int((100 * (1 - progress)).rounded()))
+    }
+
     var remainingSteps: Int { max(goal - steps, 0) }
 }
 
@@ -165,6 +170,7 @@ struct WeeklyDaySnapshot: Codable, Equatable, Identifiable {
     var steps: Int
     var distanceM: Double
 
+    var hasData = true
     var id: Date { date }
 }
 
@@ -209,6 +215,17 @@ extension WidgetSnapshot {
         var copy = self
         copy.today = TodaySnapshot(steps: 0, distanceM: 0, goal: today.goal, kcal: 0, activeMinutes: 0)
         copy.isTodayDataFresh = false
+        copy.weekly = Self.week(weekly, ending: entryDate, calendar: calendar)
         return copy
+    }
+
+    static func week(_ days: [WeeklyDaySnapshot], ending date: Date, calendar: Calendar) -> [WeeklyDaySnapshot] {
+        guard !days.isEmpty else { return [] }
+        let today = calendar.startOfDay(for: date)
+        return (-6...0).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
+            return days.first { calendar.isDate($0.date, inSameDayAs: day) }
+                ?? WeeklyDaySnapshot(date: day, steps: 0, distanceM: 0, hasData: false)
+        }
     }
 }

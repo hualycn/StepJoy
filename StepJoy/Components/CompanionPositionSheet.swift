@@ -1,15 +1,6 @@
-//
-//  CompanionPositionSheet.swift
-//  StepJoy
-//
-//  职责：伙伴位置手动设置页（回到起点/和我平齐/前进到节点/拖动微调）。
-//  依赖：CompanionRouteProgress、Route。
-//  被谁使用：伙伴 Tab（以及 RootTabView 的 DEBUG 视觉排查入口）。
-//
-//  说明：微调滑块为自绘的 PositionSlider（单条轨道），不使用系统 Slider：
-//       系统 Slider 在「label + minimumValueLabel + maximumValueLabel」组合下会额外渲染一行元素，
-//       视觉上像多出一条线，且与 App 自身进度条风格不一致。
-//
+// 手动设置伙伴位置，使用系统滑块及固定底部确认按钮。
+// 依赖 SwiftUI 和当前页面的展示数据。
+// 由上层页面提供数据与操作。
 
 import SwiftUI
 
@@ -151,14 +142,11 @@ struct CompanionPositionSheet: View {
                         Text("微调位置")
                             .font(.themeSectionTitle)
 
-                        // 自绘单轨滑块：只有一条轨道 + 一个圆点手柄。
-                        PositionSlider(
-                            value: $adjustedDistance,
-                            range: 0...max(route.totalDistance, 1),
-                            step: 100
-                        )
-                        // 预设高亮由 isPresetActive 按"里程是否仍等于该预设落点"判定，
-                        // 这里不再用 onChange 清空 selectedPreset——那样刚点完预设就会被清掉。
+                        Slider(value: $adjustedDistance, in: 0...max(route.totalDistance, 1), step: 100) {
+                            Text("微调伙伴位置")
+                        }
+                        .tint(Color.themeAccentText)
+                        .accessibilityValue("\(Formatters.kilometers(adjustedDistance)) 公里")
 
                         HStack {
                             Text("0 km")
@@ -171,22 +159,15 @@ struct CompanionPositionSheet: View {
                         .accessibilityHidden(true)
                     }
 
-                    // 确认按钮只保留底部这一处：此前导航栏右上角还有一个同名的「确认」，
-                    // 两个入口做同一件事，容易让用户以为漏点了什么。
-                    Button {
-                        onConfirm(adjustedDistance)
-                    } label: {
-                        Text("确认调整")
-                            .font(.themeBody.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Color.themeAccentFill)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
-                    }
-                    .padding(.top, 4)
                 }
                 .padding(20)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button("确认调整") { onConfirm(adjustedDistance) }
+                    .buttonStyle(PrimaryActionStyle())
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(.bar)
             }
             .navigationTitle("调整伙伴位置")
             .navigationBarTitleDisplayMode(.inline)
@@ -231,82 +212,5 @@ struct CompanionPositionSheet: View {
     private func isPresetActive(_ preset: PositionPreset) -> Bool {
         guard selectedPreset == preset, let appliedPresetDistance else { return false }
         return abs(appliedPresetDistance - adjustedDistance) < 1
-    }
-}
-
-/// 位置微调滑块：自绘单条轨道 + 圆形手柄，避免系统 Slider 多渲染一行元素。
-/// 视觉沿用 App 的进度条语言（胶囊轨道 + 白底描边圆点）。
-private struct PositionSlider: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    let step: Double
-
-    private let trackHeight: CGFloat = 8
-    private let thumbSize: CGFloat = 28
-
-    private var fraction: Double {
-        let span = max(range.upperBound - range.lowerBound, 1)
-        return min(max((value - range.lowerBound) / span, 0), 1)
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = max(geo.size.width, 1)
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.themeTrack)
-                    .frame(height: trackHeight)
-
-                Capsule()
-                    .fill(Color.themeCompanionMarker)
-                    .frame(width: CGFloat(fraction) * width, height: trackHeight)
-
-                Circle()
-                    .fill(Color.themeCard)
-                    .frame(width: thumbSize, height: thumbSize)
-                    .overlay(Circle().stroke(Color.themeCompanionMarker, lineWidth: 3))
-                    .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-                    .offset(x: CGFloat(fraction) * width - thumbSize / 2)
-            }
-            .frame(maxHeight: .infinity, alignment: .center)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        update(to: gesture.location.x, width: width)
-                    }
-            )
-        }
-        .frame(height: thumbSize + 4)
-        .accessibilityElement()
-        .accessibilityLabel("微调伙伴位置")
-        .accessibilityValue("\(Formatters.kilometers(value)) 公里")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment:
-                update(to: fraction + step * 10 / max(range.upperBound - range.lowerBound, 1))
-            case .decrement:
-                update(to: fraction - step * 10 / max(range.upperBound - range.lowerBound, 1))
-            @unknown default:
-                break
-            }
-        }
-    }
-
-    /// 按宽度比例更新（0~1 的比例）
-    private func update(to ratio: Double) {
-        value = clamped(range.lowerBound + ratio * (range.upperBound - range.lowerBound))
-    }
-
-    /// 按屏幕坐标更新（x 像素）
-    private func update(to x: CGFloat, width: CGFloat) {
-        update(to: Double(x / width))
-    }
-
-    /// 吸附到 step 并对齐到取值范围内
-    private func clamped(_ raw: Double) -> Double {
-        let stepped = step > 0 ? (raw / step).rounded() * step : raw
-        return min(max(stepped, range.lowerBound), range.upperBound)
     }
 }

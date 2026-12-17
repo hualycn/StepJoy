@@ -1,66 +1,60 @@
-//
-//  StepJoyApp.swift
-//  StepJoy
-//
-//  职责：应用入口，装配 SwiftData 容器并在首次启动时写入内置线路种子。
-//  依赖：AppDatabase、SeedDataImporter。
-//  被谁使用：系统（@main）。
-//
+// 启动时装配数据库、线路与后台观察。
+// 依赖 AppDatabase 和 AppEnvironment，启动失败时保留原库。
+// 系统应用入口。
 
 import SwiftUI
 import SwiftData
 import OSLog
 
-private let appLogger = Logger(subsystem: "cn.hualy.app.StepJoy", category: "app")
-
 @main
 struct StepJoyApp: App {
-    let sharedModelContainer: ModelContainer
-    /// App 级依赖：在 App 启动时就装配好（而不是等界面出现），
-    /// 这样健康数据后台投递唤醒时也已经有实例在监听、收尾链路也已经挂好。
-    @State private var environment: AppEnvironment
+    private let environment: AppEnvironment?
 
     init() {
-        let isolated = AppEnvironment.isTesting
-        // 持久化容器创建失败（例如迁移异常）时降级为内存容器：
-        // 宁可丢失本地进度让用户能打开 App，也不要直接闪退。
+        guard !AppEnvironment.unitTestHost else {
+            environment = nil
+            return
+        }
+        let simulated = AppEnvironment.isTesting
+        let logger = Logger(subsystem: "cn.hualy.app.StepJoy", category: "startup")
         do {
-            sharedModelContainer = try AppDatabase.make(inMemory: isolated)
+            environment = try Self.makeEnvironment(inMemory: simulated, simulated: simulated)
         } catch {
-            appLogger.error("持久化容器创建失败，降级为内存容器: \(error.localizedDescription, privacy: .public)")
-            // 让界面能告诉用户"这次的数据不会保存"，而不是默默变空。
+            logger.error("本地数据库初始化失败：\(error.localizedDescription)")
             AppDiagnostics.markStorageFallback(reason: error.localizedDescription)
-            do {
-                sharedModelContainer = try AppDatabase.make(inMemory: true)
-            } catch {
-                fatalError("Could not create even an in-memory ModelContainer: \(error)")
-            }
+            environment = try? Self.makeEnvironment(inMemory: true, simulated: simulated)
         }
+        environment?.startHealthObservation()
+    }
 
-        do {
-            try SeedDataImporter.seedIfNeeded(context: sharedModelContainer.mainContext)
-        } catch {
-            appLogger.error("内置线路种子写入失败: \(error.localizedDescription, privacy: .public)")
-        }
-
-        // 启动即装配并开始监听健康数据（含后台投递注册）。
-        // 只注册观察查询，不会触发任何授权弹窗；真正的取数仍然遵守"用户明确授权后"的既有流程。
-        let environment = AppEnvironment(modelContext: sharedModelContainer.mainContext, simulated: isolated)
-        environment.startHealthObservation()
-        _environment = State(initialValue: environment)
+    private static func makeEnvironment(inMemory: Bool, simulated: Bool) throws -> AppEnvironment {
+        let database = try AppDatabase.make(inMemory: inMemory)
+        try SeedDataImporter.seedIfNeeded(context: database.mainContext)
+        return AppEnvironment(database: database, simulated: simulated)
     }
 
     var body: some Scene {
         WindowGroup {
-            if AppEnvironment.unitTestHost {
+            if let environment {
+                RootTabView(coordinator: environment.coordinator)
+                    .modelContainer(environment.database)
+                    .appAppearance()
+            } else if AppEnvironment.unitTestHost {
                 Color.clear
             } else {
-                ContentView(environment: environment)
-                // 外观设置（浅色/深色/跟随系统）。sheet / fullScreenCover 里的内容还要各自
-                // 再贴一次 .appAppearance()，否则已经打开的表单不会跟随变化（原因见 AppAppearance.swift）。
-                    .appAppearance()
+                ContentUnavailableView("无法打开本地数据", systemImage: "externaldrive.badge.exclamationmark",
+                                       description: Text("请检查设备剩余空间，关闭步里后再打开。"))
             }
         }
-        .modelContainer(sharedModelContainer)
+    }
+}
+
+#Preview {
+    if let database = try? AppDatabase.make(inMemory: true) {
+        let _ = try? SeedDataImporter.seedIfNeeded(context: database.mainContext)
+        let environment = AppEnvironment(database: database, simulated: true)
+        RootTabView(coordinator: environment.coordinator).modelContainer(database)
+    } else {
+        Text("无法创建预览数据库")
     }
 }

@@ -1,19 +1,13 @@
-//
-//  AppEnvironment.swift
-//  StepJoy
-//
-//  职责：App 级依赖装配（MainViewModel / CompanionProgressService / JourneySyncCoordinator）。
-//       在 App 启动时一次装配，而不是等界面出现——健康数据后台投递唤醒时界面可能根本不出现，
-//       但监听与收尾链路必须已经就绪，否则唤醒等于没唤醒。
-//  依赖：AppContainer、MainViewModel、CompanionProgressService、JourneySyncCoordinator、SwiftData。
-//  被谁使用：StepJoyApp（启动即装配并注入）、ContentView（Preview 兜底懒装配）。
-//
+// 管理应用生命周期内的数据库和同步协调器。
+// 依赖 SwiftData，预览和 UI 测试使用独立的内存数据库。
+// 由 StepJoyApp 在创建界面前装配。
 
 import Foundation
 import SwiftData
 
 @MainActor
 struct AppEnvironment {
+    let database: ModelContainer
     let coordinator: JourneySyncCoordinator
 
     static var unitTestHost: Bool {
@@ -34,7 +28,8 @@ struct AppEnvironment {
         #endif
     }
 
-    init(modelContext: ModelContext, simulated: Bool = false) {
+    init(database: ModelContainer, simulated: Bool) {
+        self.database = database
         let health: HealthDataProvider
         #if DEBUG
         if simulated {
@@ -48,9 +43,12 @@ struct AppEnvironment {
         #else
         health = HealthKitManager()
         #endif
-        let container = AppContainer(modelContext: modelContext, health: health,
+        let container = AppContainer(modelContext: database.mainContext, health: health,
                                      notifications: simulated ? nil : NotificationScheduler())
         coordinator = container.makeCoordinator()
+        if !simulated && !AppDiagnostics.isStorageDegraded {
+            coordinator.publishWidget = { WidgetRefresher.update($0, force: $1) }
+        }
     }
 
     /// App 启动即开始监听健康数据（含后台投递注册）。

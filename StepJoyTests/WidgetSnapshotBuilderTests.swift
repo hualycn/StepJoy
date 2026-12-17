@@ -333,3 +333,26 @@ final class WidgetSnapshotBuilderTests: XCTestCase {
         XCTAssertTrue(snapshot.routeCandidates.allSatisfy { !$0.isCurrent })
     }
 }
+
+extension WidgetSnapshotBuilderTests {
+    func testGoalChangeKeepsHealthReadTimeAndRemainingPercentage() {
+        let sampled = now.addingTimeInterval(-3600)
+        let snapshot = WidgetSnapshotBuilder.make(.init(now: now, healthReadAt: sampled,
+                                                        dailyStepGoal: 6000, todaySteps: 1200))
+        XCTAssertEqual(snapshot.healthReadAt, sampled)
+        XCTAssertEqual(snapshot.generatedAt, now)
+        XCTAssertEqual(snapshot.today.percentText, "20")
+        XCTAssertEqual(snapshot.today.remainingPercentText, "80")
+        XCTAssertEqual(WidgetFormat.lastSyncShortText(nil), "待同步")
+    }
+
+    func testWeeklyRangeMovesForwardAtMidnightAndMarksUnknownDays() {
+        let before = WidgetPreviewData.snapshot(now: now, calendar: calendar)
+        let after = before.resolved(entryDate: day(2), calendar: calendar)
+        XCTAssertEqual(after.weekly.map(\.date), (-4...2).map(day))
+        XCTAssertTrue(after.weekly.dropLast(2).allSatisfy(\.hasData))
+        XCTAssertTrue(after.weekly.suffix(2).allSatisfy { !$0.hasData })
+        XCTAssertEqual(after.weekly.last?.steps, 0)
+        XCTAssertEqual(after.journey, before.journey)
+    }
+}

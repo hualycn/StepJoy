@@ -18,7 +18,7 @@ enum WidgetSnapshotStore {
     /// 主 App 与组件扩展共享的 App Group（两侧 entitlements 都必须声明）。
     static let appGroupID = "group.cn.hualy.app.StepJoy"
     /// 快照在 App Group 里的键。键名带版本：结构变更时直接换键，旧数据自然失效。
-    static let snapshotKey = "widget.snapshot.v1"
+    static let snapshotKey = "widget.snapshot.v3"
     /// 刷新节流状态：上一次真正触发 WidgetKit 刷新时的步数、自然日与时刻。
     static let lastReloadAtKey = "widget.lastReloadAt"
     static let lastReloadStepsKey = "widget.lastReloadSteps"

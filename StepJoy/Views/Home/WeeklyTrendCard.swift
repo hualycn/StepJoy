@@ -103,7 +103,7 @@ struct WeeklyTrendCard: View {
 
                     RoundedRectangle(cornerRadius: 3)
                         .fill(isHighlighted(item) ? Color.themeAccent : Color.themeAccent.opacity(0.28))
-                        .frame(width: 14, height: barHeight(for: item))
+                        .frame(width: 14, height: item.hasData ? barHeight(for: item) : 0)
                         .frame(height: chartHeight, alignment: .bottom)
 
                     Text(item.weekday)
@@ -140,7 +140,8 @@ struct WeeklyTrendCard: View {
                 steps: record.steps,
                 distance: record.distance,
                 weekday: weekdayLabels[weekday - 1],
-                isToday: calendar.isDate(record.date, inSameDayAs: today)
+                isToday: calendar.isDate(record.date, inSameDayAs: today),
+                hasData: record.hasData
             )
         }
     }
@@ -174,14 +175,16 @@ struct WeeklyTrendCard: View {
         weeklyItems.reduce(0) { $0 + $1.distance }
     }
 
+    private var knownDayCount: Int { weeklyItems.filter(\.hasData).count }
+
     private var weeklyAverageSteps: Int {
-        guard !weeklyItems.isEmpty else { return 0 }
-        return Int((Double(weeklyTotalSteps) / Double(weeklyItems.count)).rounded())
+        guard knownDayCount > 0 else { return 0 }
+        return Int((Double(weeklyTotalSteps) / Double(knownDayCount)).rounded())
     }
 
     private var weeklyAverageDistance: Double {
-        guard !weeklyItems.isEmpty else { return 0 }
-        return weeklyTotalDistance / Double(weeklyItems.count)
+        guard knownDayCount > 0 else { return 0 }
+        return weeklyTotalDistance / Double(knownDayCount)
     }
 
     /// 标题下的合计/日均：数字口径与当前页签一致。
@@ -206,6 +209,7 @@ struct WeeklyTrendCard: View {
 
     /// 柱上数字：步数带千分位，距离保留一位小数（单位 km 写在图下注解里）。
     private func barValueText(for item: WeeklyBarItem) -> String {
+        guard item.hasData else { return "—" }
         switch weeklyMetric {
         case .steps: return Formatters.steps(item.steps)
         case .distance: return Formatters.kilometers(item.distance)
@@ -248,6 +252,7 @@ private struct WeeklyBarItem {
     let distance: Double
     let weekday: String
     let isToday: Bool
+    let hasData: Bool
 }
 
 /// 近 7 天卡可切换的指标页签。
