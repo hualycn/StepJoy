@@ -24,3 +24,5 @@ xcuserdata/
 # 本地素材归档（App Store 展示图 / 背景图，约 20MB）。
 # 默认不入库以保持仓库轻量；需要随仓库保存时，删除下面这一行即可。
 /docs/assets/
+
+/.dsh-build/

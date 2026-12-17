@@ -10,7 +10,7 @@
 import Foundation
 import SwiftData
 
-final class SwiftDataRouteProvider: RouteProviding {
+struct SwiftDataRouteProvider: RouteProviding {
     private let context: ModelContext
 
     init(context: ModelContext) {

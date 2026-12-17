@@ -10,7 +10,7 @@
 import Foundation
 import SwiftData
 
-final class SwiftDataProgressStore: ProgressStoring {
+struct SwiftDataProgressStore: ProgressStoring {
     private let context: ModelContext
 
     init(context: ModelContext) {
