@@ -118,12 +118,12 @@ final class CompanionProgressTests: XCTestCase {
         service.settle(context: context, companion: companion, route: route, now: cutIn)
 
         XCTAssertEqual(progress.totalDistance, 0, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
 
         // 18:00 → 20:00 记 2/16 天的量。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 20))
         XCTAssertEqual(progress.totalDistance, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
     }
 
     /// 该线路上还没有伙伴的进度记录（尚未起步）时，位置为 0。
@@ -204,7 +204,7 @@ final class CompanionProgressTests: XCTestCase {
         service.settle(context: context, companion: companion, route: route, now: noon)
 
         XCTAssertEqual(progress.totalDistance, position, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, todayMovement ?? -2, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayMovement, accuracy: 0.001)
         XCTAssertEqual(position, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
     }
 
@@ -222,23 +222,23 @@ final class CompanionProgressTests: XCTestCase {
         let noon = today(hour: 12)
         service.settle(context: context, companion: companion, route: route, now: noon)
 
-        let todayDistance = progress.todayMovement ?? 0
+        let todayDistance = progress.todayMovement
         XCTAssertEqual(todayDistance, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
 
         // 和我平齐（前进）
         service.updatePosition(context: context, companion: companion, route: route, displayDistance: 10_000, now: noon)
         XCTAssertEqual(progress.totalDistance, 10_000, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, todayDistance, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayDistance, accuracy: 0.001)
 
         // 回到起点
         service.updatePosition(context: context, companion: companion, route: route, displayDistance: 0, now: noon)
         XCTAssertEqual(progress.totalDistance, 0, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, todayDistance, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayDistance, accuracy: 0.001)
 
         // 微调
         service.updatePosition(context: context, companion: companion, route: route, displayDistance: 4_321, now: noon)
         XCTAssertEqual(progress.totalDistance, 4_321, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, todayDistance, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayDistance, accuracy: 0.001)
     }
 
     /// 手动调整不产生任何事件：超越基准置 nil 静默重建、节点基准单调不回退（也不补发日记）。
@@ -325,7 +325,7 @@ final class CompanionProgressTests: XCTestCase {
         let afterMidnight = today(hour: 0, minute: 10)
         service.settle(context: context, companion: companion, route: route, now: afterMidnight)
         XCTAssertEqual(progress.totalDistance, meters(steps: 6000), accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
         // 今天 6:00 之前也按今天 6:00 起算，白天不会白走。
         XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
 
@@ -338,10 +338,10 @@ final class CompanionProgressTests: XCTestCase {
             now: afterMidnight
         )
         XCTAssertEqual(progress.totalDistance, 5_000, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
 
         service.settle(context: context, companion: companion, route: route, now: today(hour: 8))
-        XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
         XCTAssertEqual(progress.totalDistance, 5_000 + meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
     }
 
@@ -367,7 +367,7 @@ final class CompanionProgressTests: XCTestCase {
         // = 3 天前 10:00–22:00（12h）+ 2 个整天 = 2.75 天；今天按 6:00 起算，此刻还没有量。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 5))
         XCTAssertEqual(progress.totalDistance, meters(steps: 6000) * (2 + ratio(hours: 12)), accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
         XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
 
         // 今天 10:00：今天的今日段已推进 4 小时。
@@ -377,7 +377,7 @@ final class CompanionProgressTests: XCTestCase {
             meters(steps: 6000) * (2 + ratio(hours: 12) + ratio(hours: 4)),
             accuracy: 0.001
         )
-        XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
     }
 
     /// 回归：跨天结算发生在 6:00 之后时，今天的量仍从当天 6:00 起算。
@@ -412,10 +412,10 @@ final class CompanionProgressTests: XCTestCase {
         service.settle(context: context, companion: companion, route: route, now: today(hour: 8, minute: 10))
         let todayCredited = meters(steps: 6000) * ratio(hours: 130.0 / 60)
         XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
-        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayCredited, accuracy: 0.001)
         XCTAssertEqual(progress.totalDistance, yesterdayCredited + todayCredited, accuracy: 0.001)
         // 界面显示 = round(今日量 / 0.7)：813 步（改之前是 310 步左右）。
-        XCTAssertEqual(Int(((progress.todayMovement ?? 0) / 0.7).rounded()), 813)
+        XCTAssertEqual(Int(((progress.todayMovement) / 0.7).rounded()), 813)
     }
 
     /// 一整天没打开 App、晚上才打开：接受"一次性补上 6:00→现在"的跳变。
@@ -448,7 +448,7 @@ final class CompanionProgressTests: XCTestCase {
         service.settle(context: context, companion: companion, route: route, now: today(hour: 20))
         let todayCredited = meters(steps: 6000) * ratio(hours: 14)
         XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
-        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayCredited, accuracy: 0.001)
         XCTAssertEqual(progress.totalDistance, meters(steps: 6000) + todayCredited, accuracy: 0.001)
     }
 
@@ -468,7 +468,7 @@ final class CompanionProgressTests: XCTestCase {
         // 6 天后切回：冻结期间不补（切入时 settledAt = now），但位置不丢。
         service.start(companion: companion, route: route, context: context, now: today(hour: 12))
         XCTAssertEqual(progress.totalDistance, frozenPosition, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
         XCTAssertEqual(progress.settledAt, today(hour: 12))
 
         // 当天只从 12:00 起算：14:00 记 2 小时的量。
@@ -524,7 +524,7 @@ final class CompanionProgressTests: XCTestCase {
         XCTAssertEqual(record?.todayTargetResolved, true)
         // 换目标不产生位置跳变：上午 8:00–12:00 按旧强度已计入的 4 小时保留。
         XCTAssertEqual(record?.totalDistance ?? 0, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
-        XCTAssertEqual(record?.todayMovement ?? 0, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
+        XCTAssertEqual(record?.todayMovement ?? -1, meters(steps: 6000) * ratio(hours: 4), accuracy: 0.001)
 
         // 之后按新强度推进：12:00→13:00 记新强度 1 小时的量。
         service.settle(context: context, companion: activated, route: route, now: today(hour: 13))
@@ -548,13 +548,13 @@ final class CompanionProgressTests: XCTestCase {
         let progress = service.ensureProgress(companion: companion, route: route, context: context, now: today(hour: 6))
         service.settle(context: context, companion: companion, route: route, now: today(hour: 12))
         let frozenPosition = progress.totalDistance
-        let frozenToday = progress.todayMovement ?? 0
+        let frozenToday = progress.todayMovement
         XCTAssertEqual(frozenPosition, meters(steps: 6000) * ratio(hours: 6), accuracy: 0.001)
 
         // 14:00 切回：数据一动不动，今日段从切回时刻重新起算。
         service.start(companion: companion, route: route, context: context, now: today(hour: 14))
         XCTAssertEqual(progress.totalDistance, frozenPosition, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, frozenToday, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, frozenToday, accuracy: 0.001)
         XCTAssertEqual(progress.daySegmentStart, today(hour: 14))
 
         // 16:00：只补 14:00→16:00 这 2 小时，12:00→14:00 的离开窗口不计。
@@ -565,7 +565,7 @@ final class CompanionProgressTests: XCTestCase {
             accuracy: 0.001
         )
         XCTAssertEqual(
-            progress.todayMovement ?? 0,
+            progress.todayMovement,
             frozenToday + meters(steps: 6000) * ratio(hours: 2),
             accuracy: 0.001
         )
@@ -608,7 +608,7 @@ final class CompanionProgressTests: XCTestCase {
         )
         // 今日量 = 旧段 6 小时 + 新段 2 小时。
         XCTAssertEqual(
-            progress.todayMovement ?? 0,
+            progress.todayMovement,
             meters(steps: 6000) * ratio(hours: 6) + meters(steps: 12_000) * ratio(hours: 2),
             accuracy: 0.001
         )
@@ -635,7 +635,7 @@ final class CompanionProgressTests: XCTestCase {
         foxProgress.lastOvertakeLeader = .userOvertakes
         context.saveAndLog()
         let inheritedPosition = foxProgress.totalDistance
-        let inheritedToday = foxProgress.todayMovement ?? 0
+        let inheritedToday = foxProgress.todayMovement
         XCTAssertGreaterThan(inheritedPosition, 0)
 
         // 换形象（狐狸 → 团团）：模式与强度一致，因此今日段原样继承、数据一动不动。
@@ -723,7 +723,7 @@ final class CompanionProgressTests: XCTestCase {
             userStepsForDay: { _ in nil }
         )
         XCTAssertEqual(progress.totalDistance, 0, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
         XCTAssertEqual(progress.todayTargetSteps, 0)
         XCTAssertEqual(progress.todayTargetResolved, false)
 
@@ -738,7 +738,7 @@ final class CompanionProgressTests: XCTestCase {
         )
         XCTAssertEqual(progress.todayTargetSteps, 8000)
         XCTAssertEqual(progress.todayTargetResolved, true)
-        XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 8000) * ratio(hours: 6), accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, meters(steps: 8000) * ratio(hours: 6), accuracy: 0.001)
         XCTAssertEqual(progress.totalDistance, meters(steps: 8000) * ratio(hours: 6), accuracy: 0.001)
     }
 
@@ -767,7 +767,7 @@ final class CompanionProgressTests: XCTestCase {
         XCTAssertEqual(progress.totalDistance, meters(steps: 10_000) * ratio(hours: 10), accuracy: 0.001)
         XCTAssertEqual(progress.todayTargetSteps, 0)
         XCTAssertEqual(progress.todayTargetResolved, false)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
     }
 
     /// 影子模式读不到数据时不回退伙伴性格的默认强度（读不到就是不运动）。
@@ -782,48 +782,23 @@ final class CompanionProgressTests: XCTestCase {
         XCTAssertEqual(calculator.todayTargetSteps(for: makeCompanion(dailySteps: 8888), userYesterdaySteps: nil), 8888)
     }
 
-    // MARK: - 旧版记录迁移
-
-    /// 旧版记录（没有 settledAt / 今日目标段字段）迁移：位置不丢，
-    /// 并以 updatedAt 为锚点补齐跨天部分；今天的量与跨天同口径，从当天 6:00 起算。
-    func testLegacyRecordMigratesWithoutLosingPosition() throws {
+    func testResumingAfterTwoDaysPreservesPreviouslyEarnedDistance() throws {
         let context = try makeContext()
         let companion = makeCompanion()
-        let route = makeRoute(name: "老线路")
+        let route = makeRoute(name: "跨天线路")
         context.insert(companion)
         context.insert(route)
-
-        // 本字段引入前的记录：只有 totalDistance / updatedAt，其余今日字段为空。
-        let progress = CompanionRouteProgress(
-            totalSteps: 0,
-            totalDistance: 5_000,
-            updatedAt: day(offset: -2, hour: 12),
-            todayMovement: nil,
-            settledAt: nil,
-            daySegmentStart: nil,
-            todayMovementPrior: nil,
-            todayTargetSteps: nil,
-            todayTargetResolved: nil,
-            companion: companion,
-            route: route
-        )
-        context.insert(progress)
-        context.saveAndLog()
-
+        let progress = service.ensureProgress(companion: companion, route: route, context: context,
+                                              now: day(offset: -2, hour: 12))
+        progress.totalDistance = 5000
         service.settle(context: context, companion: companion, route: route, now: today(hour: 14))
-
-        // 5,000（旧累计）+ [2 天前 12:00, 今天 0 点) 的 1 + 10/16 天 + 今天 6:00–14:00（8 小时）。
         let backfill = meters(steps: 6000) * (1 + ratio(hours: 10))
         let todayCredited = meters(steps: 6000) * ratio(hours: 8)
-        XCTAssertEqual(
-            progress.totalDistance,
-            5_000 + backfill + todayCredited,
-            accuracy: 0.001
-        )
+        XCTAssertEqual(progress.totalDistance, 5000 + backfill + todayCredited, accuracy: 0.001)
         XCTAssertEqual(progress.todayTargetSteps, 6000)
         XCTAssertEqual(progress.todayTargetResolved, true)
         XCTAssertEqual(progress.daySegmentStart, today(hour: 6))
-        XCTAssertEqual(progress.todayMovement ?? -1, todayCredited, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, todayCredited, accuracy: 0.001)
     }
 
     // MARK: - 终点
@@ -839,19 +814,19 @@ final class CompanionProgressTests: XCTestCase {
         let progress = service.ensureProgress(companion: companion, route: route, context: context, now: today(hour: 6))
         service.settle(context: context, companion: companion, route: route, now: today(hour: 22))
         XCTAssertEqual(progress.totalDistance, 40_000, accuracy: 0.001)
-        let frozenToday = progress.todayMovement ?? 0
+        let frozenToday = progress.todayMovement
         XCTAssertGreaterThanOrEqual(frozenToday, meters(steps: 60_000))
 
         // 到终点后即使时间继续走，位置与今日量都冻结（今日量不随时间增长）。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 23))
         XCTAssertEqual(progress.totalDistance, 40_000, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, frozenToday, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, frozenToday, accuracy: 0.001)
 
         // 跨天仍要推进 settledAt，并把今日量归零。
         let tomorrowMorning = day(offset: 1, hour: 10)
         service.settle(context: context, companion: companion, route: route, now: tomorrowMorning)
         XCTAssertEqual(progress.totalDistance, 40_000, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
 
         // 拉回中途：位置 = 设定值，今日量从零重算。
         service.updatePosition(
@@ -862,11 +837,11 @@ final class CompanionProgressTests: XCTestCase {
             now: tomorrowMorning
         )
         XCTAssertEqual(progress.totalDistance, 5_000, accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, 0, accuracy: 0.001)
 
         service.settle(context: context, companion: companion, route: route, now: day(offset: 1, hour: 11))
         XCTAssertEqual(progress.totalDistance, 5_000 + meters(steps: 60_000) * ratio(hours: 1), accuracy: 0.001)
-        XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 60_000) * ratio(hours: 1), accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, meters(steps: 60_000) * ratio(hours: 1), accuracy: 0.001)
     }
 
     /// 回归：把伙伴从终点拉回中途，不能把「伙伴今日 · 步数」清零；
@@ -883,14 +858,14 @@ final class CompanionProgressTests: XCTestCase {
 
         // 08:00：今日量 = 2 小时 = 6000 步的 2/16 = 750 步；位置被线路长度截在终点。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 8))
-        let stepsAtEnd = progress.todayMovement ?? 0
+        let stepsAtEnd = progress.todayMovement
         XCTAssertEqual(stepsAtEnd, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
         XCTAssertEqual(Int((stepsAtEnd / 0.7).rounded()), 750)
         XCTAssertEqual(progress.totalDistance, 400, accuracy: 0.001)
 
         // 09:00：到终点后即使今日目标（6000）远没走完，也不再向前走——时间继续流逝，今日量不动。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 9))
-        XCTAssertEqual(progress.todayMovement ?? -1, stepsAtEnd, accuracy: 0.001, "到终点后不再行走")
+        XCTAssertEqual(progress.todayMovement, stepsAtEnd, accuracy: 0.001, "到终点后不再行走")
         XCTAssertEqual(progress.totalDistance, 400, accuracy: 0.001)
 
         // 09:30 拉到 100 米：位置改了，今日步数必须原样保留（曾经会被清零成 0）。
@@ -903,7 +878,7 @@ final class CompanionProgressTests: XCTestCase {
         )
         XCTAssertEqual(progress.totalDistance, 100, accuracy: 0.001)
         XCTAssertEqual(
-            progress.todayMovement ?? -1,
+            progress.todayMovement,
             stepsAtEnd,
             accuracy: 0.001,
             "拉回位置不能清零伙伴今日步数"
@@ -913,7 +888,7 @@ final class CompanionProgressTests: XCTestCase {
         // 10:30：按同一条速度继续 —— 目标 6000 步 ÷ 16 小时 = 375 步/小时。
         service.settle(context: context, companion: companion, route: route, now: today(hour: 10, minute: 30))
         let expected = stepsAtEnd + meters(steps: 6000) * ratio(hours: 1)
-        XCTAssertEqual(progress.todayMovement ?? -1, expected, accuracy: 0.001)
+        XCTAssertEqual(progress.todayMovement, expected, accuracy: 0.001)
         XCTAssertEqual(Int((expected / 0.7).rounded()), 1125, "750 + 375，速度不变")
         // 位置也随之内推进（拉回后不再冻结）。
         XCTAssertEqual(progress.totalDistance, 100 + meters(steps: 6000) * ratio(hours: 1), accuracy: 0.001)

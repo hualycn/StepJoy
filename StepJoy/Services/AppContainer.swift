@@ -7,6 +7,7 @@ import SwiftData
 struct AppContainer {
     let modelContext: ModelContext
     let health: HealthDataProvider
+    var notifications: NotificationScheduling? = nil
 
     func makeCoordinator() -> JourneySyncCoordinator {
         let activity = DailyActivityService(health: health, context: modelContext)
@@ -19,7 +20,7 @@ struct AppContainer {
         return JourneySyncCoordinator(
             viewModel: MainViewModel(activity: activity, journey: journey),
             health: health,
-            companionService: CompanionProgressService(),
+            companionService: CompanionProgressService(notifications: notifications),
             modelContext: modelContext
         )
     }

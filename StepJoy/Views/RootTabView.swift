@@ -277,9 +277,8 @@ struct RootTabView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(
                 dailyStepGoal: appState?.dailyStepGoal ?? 6000,
-                todaySteps: viewModel.activity.todaySteps,
-                yesterdaySteps: yesterdaySteps,
                 currentRouteName: currentRoute?.name,
+                onRemindersChange: coordinator.scheduleNotifications,
                 onGoalChange: coordinator.changeGoal,
                 onResetProgress: { Task { await coordinator.resetCurrentRouteProgress() } },
                 onDismiss: { showSettings = false }

@@ -48,7 +48,8 @@ struct AppEnvironment {
         #else
         health = HealthKitManager()
         #endif
-        let container = AppContainer(modelContext: modelContext, health: health)
+        let container = AppContainer(modelContext: modelContext, health: health,
+                                     notifications: simulated ? nil : NotificationScheduler())
         coordinator = container.makeCoordinator()
     }
 

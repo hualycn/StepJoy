@@ -14,11 +14,10 @@ import UserNotifications
 struct SettingsView: View {
     let dailyStepGoal: Int
     /// 今日步数：用于「当天步数太少提醒」开关切换时重排/撤销今天的提醒。
-    let todaySteps: Int
     /// 昨天步数：判断用户是否活跃（久未运动提醒只在"看起来不活跃"时排期）。
-    let yesterdaySteps: Int?
     /// 当前选中线路名（nil 表示尚未选线）：用于「重置当前线路进度」。
     let currentRouteName: String?
+    let onRemindersChange: () -> Void
     let onGoalChange: (Int) -> Void
     /// 重置当前线路的用户进度（伙伴位置不受影响）。
     let onResetProgress: () -> Void
@@ -34,14 +33,6 @@ struct SettingsView: View {
     @State private var notificationPermissionDenied = false
 
     // 通知开关（@AppStorage 持久化）
-    @AppStorage("notifyOvertake") private var notifyOvertake = true
-    @AppStorage("notifyNoExercise") private var notifyNoExercise = true
-    @AppStorage("notifyEvening") private var notifyEvening = true
-    @AppStorage("notifyMorning") private var notifyMorning = false
-    @AppStorage("notifyNode") private var notifyNode = false
-    @AppStorage("notifyLongTimeNoOpen") private var notifyLongTimeNoOpen = true
-    @AppStorage("notifyFinish") private var notifyFinish = true
-    @AppStorage("notifyDailyReview") private var notifyDailyReview = false
 
     private let goalOptions = [3000, 5000, 6000, 8000, 10000, 15000]
 
@@ -67,17 +58,15 @@ struct SettingsView: View {
 
     init(
         dailyStepGoal: Int,
-        todaySteps: Int,
-        yesterdaySteps: Int?,
         currentRouteName: String?,
+        onRemindersChange: @escaping () -> Void,
         onGoalChange: @escaping (Int) -> Void,
         onResetProgress: @escaping () -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.dailyStepGoal = dailyStepGoal
-        self.todaySteps = todaySteps
-        self.yesterdaySteps = yesterdaySteps
         self.currentRouteName = currentRouteName
+        self.onRemindersChange = onRemindersChange
         self.onGoalChange = onGoalChange
         self.onResetProgress = onResetProgress
         self.onDismiss = onDismiss
@@ -157,47 +146,23 @@ struct SettingsView: View {
 
                 // 通知开关按场景分组，避免 8 个开关平铺成一面墙。
                 Section("每日提醒") {
-                    Toggle("晚间目标提醒 20:00", isOn: Binding(
-                        get: { notifyEvening },
-                        set: { notifyEvening = $0; rescheduleDailyNotifications() }
-                    ))
-                    Toggle("早晨唤醒", isOn: Binding(
-                        get: { notifyMorning },
-                        set: { notifyMorning = $0; rescheduleDailyNotifications() }
-                    ))
-                    Toggle("每日回顾 22:00", isOn: Binding(
-                        get: { notifyDailyReview },
-                        set: { notifyDailyReview = $0; rescheduleDailyNotifications() }
-                    ))
+                    ReminderToggle("晚间目标提醒 20:00", type: .eveningGoal, onChange: onRemindersChange)
+                    ReminderToggle("早晨唤醒", type: .morningWakeup, onChange: onRemindersChange)
+                    ReminderToggle("每日回顾 22:00", type: .dailyReview, onChange: onRemindersChange)
                 }
 
                 Section("伙伴动态") {
-                    Toggle("被伙伴超越", isOn: Binding(
-                        get: { notifyOvertake },
-                        set: { notifyOvertake = $0; updateNotification(type: .companionOvertakes, enabled: $0) }
-                    ))
-                    Toggle("伙伴到达节点", isOn: Binding(
-                        get: { notifyNode },
-                        set: { notifyNode = $0; updateNotification(type: .companionReachNode, enabled: $0) }
-                    ))
-                    Toggle("线路完成", isOn: Binding(
-                        get: { notifyFinish },
-                        set: { notifyFinish = $0; updateNotification(type: .routeFinish, enabled: $0) }
-                    ))
+                    ReminderToggle("被伙伴超越", type: .companionOvertakes, onChange: onRemindersChange)
+                    ReminderToggle("伙伴到达节点", type: .companionReachNode, onChange: onRemindersChange)
+                    ReminderToggle("线路完成", type: .routeFinish, onChange: onRemindersChange)
                 }
 
                 Section("运动提醒") {
                     // 本地通知读不到健康数据，无法判断"今天是否走过"；
                     // 实际行为是：只在"看起来不活跃"（今天没已知步数、昨天没走过）时排 12:30 的提醒，
                     // 一旦 App 知道今天走过路就撤掉，文案也必须与之保持一致。
-                    Toggle("走动提醒 12:30", isOn: Binding(
-                        get: { notifyNoExercise },
-                        set: { notifyNoExercise = $0; rescheduleNoExerciseReminders() }
-                    ))
-                    Toggle("久未打开 App", isOn: Binding(
-                        get: { notifyLongTimeNoOpen },
-                        set: { notifyLongTimeNoOpen = $0 }
-                    ))
+                    ReminderToggle("走动提醒 12:30", type: .longNoExercise, onChange: onRemindersChange)
+                    ReminderToggle("久未打开 App", type: .longTimeNoOpen, onChange: onRemindersChange)
                 }
 
                 Section {
@@ -283,25 +248,21 @@ struct SettingsView: View {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         Task { _ = await UIApplication.shared.open(url) }
     }
+}
 
-    // MARK: - 通知联动
+private struct ReminderToggle: View {
+    let title: String
+    let onChange: () -> Void
+    @AppStorage private var enabled: Bool
 
-    private func updateNotification(type: NotificationType, enabled: Bool) {
-        // 即时/定时通知在触发时按 NotificationType.isEnabled 统一过滤；关闭时移除已排队的请求。
-        guard !enabled else { return }
-        NotificationScheduler.shared.cancelNotifications(type: type)
+    init(_ title: String, type: NotificationType, onChange: @escaping () -> Void) {
+        self.title = title
+        self.onChange = onChange
+        _enabled = AppStorage(wrappedValue: type.defaultEnabled, type.settingsKey)
     }
 
-    private func rescheduleDailyNotifications() {
-        // 重新调度每日定时通知
-        NotificationScheduler.shared.scheduleDailyNotifications(dailyStepGoal: selectedGoal)
-    }
-
-    private func rescheduleNoExerciseReminders() {
-        // 开关变化后重排未来几天的「久未运动」提醒；关闭时会清掉已排期的那些。
-        NotificationScheduler.shared.scheduleNoExerciseReminders(
-            todaySteps: todaySteps,
-            yesterdaySteps: yesterdaySteps
-        )
+    var body: some View {
+        Toggle(title, isOn: $enabled)
+            .onChange(of: enabled) { _, _ in onChange() }
     }
 }

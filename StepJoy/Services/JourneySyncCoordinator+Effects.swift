@@ -16,10 +16,9 @@ extension JourneySyncCoordinator {
         return (try? modelContext.fetch(FetchDescriptor<Companion>()))?.first { $0.isActive }
     }
 
-    private var currentCompanionProgress: CompanionRouteProgress? {
+    var currentCompanionProgress: CompanionRouteProgress? {
         guard let companion = currentCompanion, let route = currentRoute else { return nil }
-        let all = (try? modelContext.fetch(FetchDescriptor<CompanionRouteProgress>())) ?? []
-        return all.first { $0.companion.id == companion.id && $0.route.id == route.id }
+        return companionService.progress(companion: companion, route: route, context: modelContext)
     }
 
     var companionDisplay: CompanionDisplay {
@@ -82,7 +81,7 @@ extension JourneySyncCoordinator {
         guard let companion = currentCompanion, companion.mode == .shadow, let route = currentRoute else { return }
         let calendar = Calendar.current
         let progress = companionService.progress(companion: companion, route: route, context: modelContext)
-        let anchor = progress?.settledAt ?? progress?.updatedAt ?? .now
+        let anchor = progress?.settledAt ?? .now
         guard var day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: anchor)) else { return }
         let lastDay = calendar.startOfDay(for: .now)
 
@@ -123,15 +122,9 @@ extension JourneySyncCoordinator {
     }
 
     func reconcileNotificationsWithCurrentSteps() {
-        guard !AppEnvironment.isTesting else { return }
-        let scheduler = NotificationScheduler.shared
-        scheduler.checkActivityNotifications(todaySteps: viewModel.activity.todaySteps)
-        scheduler.cancelTodayEveningGoalReminderIfMet(
-            dailyStepGoal: appState?.dailyStepGoal ?? 6000,
-            todaySteps: viewModel.activity.todaySteps
-        )
+        companionService.notifications?.reconcile(goal: appState?.dailyStepGoal ?? 6000,
+                                                  today: viewModel.activity.todaySteps)
     }
-
 
     func widgetSnapshotInput(now: Date = .now) -> WidgetSnapshotBuilder.Input {
         WidgetSnapshotBuilder.Input(
@@ -204,13 +197,9 @@ extension JourneySyncCoordinator {
     }
 
     func scheduleNotifications() {
-        guard !AppEnvironment.isTesting else { return }
-        let scheduler = NotificationScheduler.shared
+        guard let scheduler = companionService.notifications else { return }
         scheduler.requestAuthorization()
-        scheduler.scheduleDailyNotifications(dailyStepGoal: appState?.dailyStepGoal ?? 6000)
-        scheduler.scheduleNoExerciseReminders(todaySteps: viewModel.activity.todaySteps,
-                                               yesterdaySteps: viewModel.activity.yesterdaySteps)
-        scheduler.checkLongTimeNoOpen()
-        reconcileNotificationsWithCurrentSteps()
+        scheduler.reschedule(goal: appState?.dailyStepGoal ?? 6000, today: viewModel.activity.todaySteps,
+                             yesterday: viewModel.activity.yesterdaySteps)
     }
 }
