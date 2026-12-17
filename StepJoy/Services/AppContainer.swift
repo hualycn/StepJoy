@@ -1,32 +1,26 @@
-//
-//  AppContainer.swift
-//  StepJoy
-//
-//  职责：组装真实依赖，统一生成 MainViewModel 与伙伴服务。
-//  依赖：ModelContext、各 Service 实现。
-//  被谁使用：ContentView。
-//
+// 集中装配数据库、健康查询、行程同步和伙伴服务。
+// 依赖 SwiftData。预览和测试可注入健康数据源。
+// 在 AppEnvironment 启动时创建一次。
 
-import Foundation
 import SwiftData
 
 struct AppContainer {
     let modelContext: ModelContext
     let health: HealthDataProvider
 
-    func makeMainViewModel() -> MainViewModel {
-        MainViewModel(
-            healthProvider: health,
-            routeProvider: SwiftDataRouteProvider(context: modelContext),
+    func makeCoordinator() -> JourneySyncCoordinator {
+        let activity = DailyActivityService(health: health, context: modelContext)
+        let journey = RouteProgressService(
             store: SwiftDataProgressStore(context: modelContext),
+            provider: SwiftDataRouteProvider(context: modelContext),
             calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()],
+            celebrationRules: [NodeCrossedRule()]
+        )
+        return JourneySyncCoordinator(
+            viewModel: MainViewModel(activity: activity, journey: journey),
+            health: health,
+            companionService: CompanionProgressService(),
             modelContext: modelContext
         )
-    }
-
-    /// 伙伴进度服务：纯逻辑 + SwiftData 写入。
-    func makeCompanionService() -> CompanionProgressService {
-        CompanionProgressService()
     }
 }

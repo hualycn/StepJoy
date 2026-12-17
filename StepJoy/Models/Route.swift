@@ -61,7 +61,7 @@ enum RouteDifficulty: String, Codable, CaseIterable, Comparable {
 @Model
 final class Route {
     var id: UUID
-    var name: String
+    @Attribute(.unique) var name: String
     var summary: String
     var emoji: String
     var totalDistance: Double

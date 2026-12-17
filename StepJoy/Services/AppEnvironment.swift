@@ -14,8 +14,6 @@ import SwiftData
 
 @MainActor
 struct AppEnvironment {
-    let viewModel: MainViewModel
-    let companionService: CompanionProgressService
     let coordinator: JourneySyncCoordinator
 
     static var unitTestHost: Bool {
@@ -51,25 +49,12 @@ struct AppEnvironment {
         health = HealthKitManager()
         #endif
         let container = AppContainer(modelContext: modelContext, health: health)
-        let viewModel = container.makeMainViewModel()
-        let companionService = container.makeCompanionService()
-        let coordinator = JourneySyncCoordinator(
-            viewModel: viewModel,
-            companionService: companionService,
-            modelContext: modelContext
-        )
-        // 后台投递唤醒时界面可能没有出现：把收尾链路挂在健康数据监听回调上，
-        // 保证"唤醒 → 同步 → 收尾（线路进度 / 伙伴差距 / 组件快照）"整条跑通。
-        coordinator.bindBackgroundSync()
-
-        self.viewModel = viewModel
-        self.companionService = companionService
-        self.coordinator = coordinator
+        coordinator = container.makeCoordinator()
     }
 
     /// App 启动即开始监听健康数据（含后台投递注册）。
     /// 与授权无关：未授权时观察查询不会回调，授权后由现有同步流程自动接管。
     func startHealthObservation() {
-        viewModel.startObserving()
+        coordinator.startObserving()
     }
 }

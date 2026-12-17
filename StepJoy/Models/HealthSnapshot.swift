@@ -14,9 +14,11 @@ import Foundation
 struct HealthSnapshot: Equatable {
     let steps: Int
     let distance: Double
+    let hasData: Bool
 
-    init(steps: Int, distance: Double) {
+    init(steps: Int, distance: Double, hasData: Bool = true) {
         self.steps = steps
         self.distance = distance
+        self.hasData = hasData
     }
 }

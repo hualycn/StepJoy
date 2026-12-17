@@ -16,7 +16,6 @@ struct RouteTab: View {
     let viewModel: MainViewModel
     let routes: [Route]
     let companion: Companion?
-    let companionProgresses: [CompanionRouteProgress]
     let companionDistance: Double
     /// 伙伴在线路上的虚拟坐标（nil 表示尚未开始行进或线路无坐标）
     let companionPosition: (latitude: Double, longitude: Double)?
@@ -27,8 +26,8 @@ struct RouteTab: View {
     @State private var showRouteList = false
     @State private var showFullScreenMap = false
 
-    private var currentRoute: Route? { viewModel.currentRoute }
-    private var currentProgress: RouteProgress? { viewModel.currentProgress }
+    private var currentRoute: Route? { viewModel.journey.currentRoute }
+    private var currentProgress: RouteProgress? { viewModel.journey.currentProgress }
     private var userDistance: Double { currentProgress?.totalDistance ?? 0 }
 
     private var companionMood: CompanionMood {
@@ -81,9 +80,9 @@ struct RouteTab: View {
                 RouteListSheet(
                     routes: routes,
                     currentRoute: currentRoute,
-                    routeSummaries: viewModel.routeSummaries,
-                    averageDailyDistance: viewModel.recentAvgDailyDistance,
-                    yesterdaySteps: viewModel.yesterdaySteps
+                    routeSummaries: viewModel.journey.routeSummaries,
+                    averageDailyDistance: viewModel.activity.recentAvgDailyDistance,
+                    yesterdaySteps: viewModel.activity.yesterdaySteps
                 ) { route in
                     onSelectRoute(route)
                     showRouteList = false
@@ -98,10 +97,10 @@ struct RouteTab: View {
                         routeName: route.name,
                         totalDistance: route.totalDistance,
                         doneDistance: userDistance,
-                        coordinates: viewModel.routeCoordinates,
-                        nodeDistances: viewModel.routeNodeDistances,
-                        nodes: viewModel.displayModel?.nodes ?? [],
-                        virtualPosition: viewModel.virtualPosition,
+                        coordinates: viewModel.journey.routeCoordinates,
+                        nodeDistances: viewModel.journey.routeNodeDistances,
+                        nodes: viewModel.journey.displayModel?.nodes ?? [],
+                        virtualPosition: viewModel.journey.virtualPosition,
                         companion: companion,
                         companionPosition: companionPosition,
                         companionDistance: companionDistance,
@@ -118,7 +117,7 @@ struct RouteTab: View {
     private func statsCards(_ route: Route) -> some View {
         HStack(spacing: 10) {
             statCard(
-                value: "\(Formatters.percentText(viewModel.overallProgressFraction * 100))%",
+                value: "\(Formatters.percentText(viewModel.journey.overallProgressFraction * 100))%",
                 label: "整体进度",
                 valueColor: Color.themeAccentText
             )
@@ -152,7 +151,7 @@ struct RouteTab: View {
     private func estimatedDaysText(route: Route) -> String {
         CompletionEstimator.text(
             remainingDistance: route.totalDistance - userDistance,
-            averageDailyDistance: viewModel.recentAvgDailyDistance
+            averageDailyDistance: viewModel.activity.recentAvgDailyDistance
         )
     }
 
@@ -162,10 +161,10 @@ struct RouteTab: View {
             routeName: route.name,
             doneDistance: userDistance,
             totalDistance: route.totalDistance,
-            coordinates: viewModel.routeCoordinates,
-            nodeDistances: viewModel.routeNodeDistances,
-            nodes: viewModel.displayModel?.nodes ?? [],
-            virtualPosition: viewModel.virtualPosition,
+            coordinates: viewModel.journey.routeCoordinates,
+            nodeDistances: viewModel.journey.routeNodeDistances,
+            nodes: viewModel.journey.displayModel?.nodes ?? [],
+            virtualPosition: viewModel.journey.virtualPosition,
             companion: companion,
             companionPosition: companionPosition,
             companionDistance: companionDistance,
@@ -178,7 +177,7 @@ struct RouteTab: View {
     /// 已点亮节点数（**不含起点**，口径见 RouteDisplayBuilder.litNodeTotal），
     /// 用于替代重复的"进度详情"卡片；节点数据缺失时返回空串，让标题只留线路名。
     private var nodeProgressText: String {
-        let nodes = viewModel.displayModel?.nodes ?? []
+        let nodes = viewModel.journey.displayModel?.nodes ?? []
         let total = RouteDisplayBuilder.litNodeTotal(nodes)
         guard total > 0 else { return "" }
         let lit = RouteDisplayBuilder.litNodeCount(nodes, doneDistance: userDistance)
@@ -188,7 +187,7 @@ struct RouteTab: View {
     private var nodeTimelineCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("节点时间线").font(.system(size: 15, weight: .semibold))
-            if let nodes = viewModel.displayModel?.nodes, !nodes.isEmpty {
+            if let nodes = viewModel.journey.displayModel?.nodes, !nodes.isEmpty {
                 NodeTimeline(nodes: nodes)
             } else {
                 Text("暂无节点数据").font(.system(size: 15)).foregroundStyle(.secondary)
@@ -204,8 +203,8 @@ struct RouteTab: View {
     @ViewBuilder
     private var currentSegmentCard: some View {
         if let segment = RouteDisplayBuilder.segmentDisplay(
-            nodes: viewModel.displayModel?.nodes ?? [],
-            result: viewModel.progressResult,
+            nodes: viewModel.journey.displayModel?.nodes ?? [],
+            result: viewModel.journey.progressResult,
             doneDistance: userDistance
         ) {
             // 标题放在卡片内：与「节点时间线」等卡片保持一致，避免出现与卡片脱离的孤零零标题。

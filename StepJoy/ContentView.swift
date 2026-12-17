@@ -9,9 +9,7 @@ struct ContentView: View {
     let environment: AppEnvironment
 
     var body: some View {
-        RootTabView(viewModel: environment.viewModel,
-                    companionService: environment.companionService,
-                    coordinator: environment.coordinator)
+        RootTabView(coordinator: environment.coordinator)
     }
 }
 

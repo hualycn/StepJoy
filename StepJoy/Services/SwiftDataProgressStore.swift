@@ -1,71 +1,52 @@
-//
-//  SwiftDataProgressStore.swift
-//  StepJoy
-//
-//  职责：基于 SwiftData 持久化全局状态与线路进度（ProgressStoring 的真实实现）。
-//  依赖：ModelContext、AppState、Route、RouteProgress。
-//  被谁使用：AppContainer 组装，供 MainViewModel 使用。
-//
+// 同一事务提交线路进度、已记账汇总和两个健康锚点。
+// 依赖 SwiftData。写入期间没有异步挂起点，保存失败时回滚。
+// 由 RouteProgressService 和 HealthSyncService 使用。
 
 import Foundation
+import CoreData
 import SwiftData
 
 struct SwiftDataProgressStore: ProgressStoring {
-    private let context: ModelContext
+    let context: ModelContext
+    private let save: () throws -> Void
 
-    init(context: ModelContext) {
+    init(context: ModelContext, save: (() throws -> Void)? = nil) {
         self.context = context
+        self.save = save ?? { try context.save() }
+    }
+
+    // rollback 会撤销数据库改动，但观察中的 SwiftData 对象可能仍缓存刚写入的值。
+    // 同时恢复这些引用，避免重试时以失败的累计值为起点。
+    private struct Changes {
+        var undo: [() -> Void] = []
+
+        mutating func set<Model: AnyObject, Value>(_ model: Model,
+            _ key: ReferenceWritableKeyPath<Model, Value>, _ value: Value) {
+            let original = model[keyPath: key]
+            undo.append { model[keyPath: key] = original }
+            model[keyPath: key] = value
+        }
+    }
+
+    private func transaction(_ changes: (inout Changes) throws -> Void) throws {
+        var writes = Changes()
+        do {
+            try changes(&writes)
+            try save()
+        } catch {
+            writes.undo.reversed().forEach { $0() }
+            context.rollback()
+            throw error
+        }
     }
 
     func loadState() throws -> AppState {
-        if let existing = try fetchCurrentState() {
-            return existing
-        }
-        let state = AppState(installDate: .now, currentRoute: nil, lastSyncAt: .now)
-        context.insert(state)
-        try context.save()
-        return state
-    }
-
-    func saveState(_ state: AppState) throws {
-        // 全局状态应保持唯一一条记录：已存在则就地同步全部字段，避免重复插入与字段丢失。
-        guard let existing = try fetchCurrentState() else {
-            context.insert(state)
-            try context.save()
-            return
-        }
-        // 传入的就是库里的那条记录（调用方直接改了属性），无需再逐个拷贝。
-        guard existing !== state else {
-            try context.save()
-            return
-        }
-        existing.installDate = state.installDate
-        existing.currentRoute = state.currentRoute
-        existing.lastSyncAt = state.lastSyncAt
-        existing.stepAnchor = state.stepAnchor
-        existing.distanceAnchor = state.distanceAnchor
-        existing.currentCompanion = state.currentCompanion
-        existing.dailyStepGoal = state.dailyStepGoal
-        existing.hasCompletedOnboarding = state.hasCompletedOnboarding
-        try context.save()
-    }
-
-    func hasState() throws -> Bool {
-        try fetchCurrentState() != nil
-    }
-
-    /// 全局状态唯一一条记录：取第一条即可，无需把整表取回。
-    private func fetchCurrentState() throws -> AppState? {
         var descriptor = FetchDescriptor<AppState>()
         descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-
-    func loadProgress(for route: Route) throws -> RouteProgress? {
-        let routeID = route.id
-        let descriptor = FetchDescriptor<RouteProgress>(predicate: #Predicate { $0.route.id == routeID })
-        // 谓词不稳定时会自动退化为内存过滤（见 ModelContext.firstMatch）。
-        return context.firstMatch(descriptor) { $0.route.id == routeID }
+        if let state = try context.fetch(descriptor).first { return state }
+        let state = AppState(hasCompletedOnboarding: false)
+        try transaction { _ in context.insert(state) }
+        return state
     }
 
     func loadAllProgress() throws -> [UUID: RouteProgress] {
@@ -73,17 +54,74 @@ struct SwiftDataProgressStore: ProgressStoring {
         return Dictionary(all.map { ($0.route.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    func saveProgress(_ progress: RouteProgress) throws {
-        let routeID = progress.route.id
-        let descriptor = FetchDescriptor<RouteProgress>(predicate: #Predicate { $0.route.id == routeID })
-        let existing = context.firstMatch(descriptor) { $0.route.id == routeID }
-        if let existing {
-            existing.totalSteps = progress.totalSteps
-            existing.totalDistance = progress.totalDistance
-            existing.updatedAt = progress.updatedAt
-        } else {
-            context.insert(progress)
+    func selections() throws -> [RouteSelectionPeriod] {
+        try context.fetch(FetchDescriptor<RouteSelectionPeriod>(sortBy: [SortDescriptor(\.start)]))
+    }
+
+    func select(_ route: Route, at date: Date, reset: Bool) throws {
+        let state = try loadState()
+        if !reset, state.currentRoute?.id == route.id { return }
+        try transaction { writes in
+            for period in try selections() {
+                if reset && period.routeID == route.id {
+                    context.delete(period)
+                } else if period.end == nil {
+                    writes.set(period, \.end, date)
+                }
+            }
+            context.insert(RouteSelectionPeriod(routeID: route.id, start: date))
+            writes.set(state, \.currentRoute, route)
+            if reset {
+                let progress = try progressForWriting(route, writes: &writes)
+                writes.set(progress, \.totalSteps, 0)
+                writes.set(progress, \.totalDistance, 0)
+                writes.set(progress, \.updatedAt, date)
+                for partner in try context.fetch(FetchDescriptor<CompanionRouteProgress>())
+                    where partner.route.id == route.id && partner.companion.isActive {
+                    writes.set(partner, \.lastOvertakeLeaderRaw, nil)
+                }
+            }
         }
-        try context.save()
+    }
+
+    private func progressForWriting(_ route: Route, writes: inout Changes) throws -> RouteProgress {
+        if let existing = route.progress { return existing }
+        if let saved = try loadAllProgress()[route.id] { return saved }
+        let original = route.progress
+        writes.undo.append { route.progress = original }
+        let created = RouteProgress(route: route)
+        context.insert(created)
+        route.progress = created
+        return created
+    }
+
+    func commit(_ update: HealthUpdate, routes: [Route]) throws {
+        let state = try loadState()
+        try transaction { writes in
+            for item in update.totals {
+                guard let route = routes.first(where: { $0.id == item.period.routeID }) else {
+                    throw CocoaError(.validationMissingMandatoryProperty)
+                }
+                let previous = item.period.credits.first { $0.day == item.day }
+                let steps = max(0, item.total.steps - (previous?.steps ?? 0))
+                let distance = max(0, item.total.distance - (previous?.distance ?? 0))
+                guard steps > 0 || distance > 0 else { continue }
+                let progress = try progressForWriting(route, writes: &writes)
+                writes.set(progress, \.totalSteps, progress.totalSteps + steps)
+                writes.set(progress, \.totalDistance, progress.totalDistance + distance)
+                writes.set(progress, \.updatedAt, update.date)
+                if let previous {
+                    writes.set(previous, \.steps, previous.steps + steps)
+                    writes.set(previous, \.distance, previous.distance + distance)
+                } else {
+                    let credit = RouteDayCredit(day: item.day, steps: steps, distance: distance)
+                    context.insert(credit)
+                    writes.set(item.period, \.credits, item.period.credits + [credit])
+                }
+            }
+            writes.set(state, \.stepAnchor, update.anchor.steps)
+            writes.set(state, \.distanceAnchor, update.anchor.distance)
+            writes.set(state, \.lastSyncAt, update.date)
+        }
     }
 }

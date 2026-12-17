@@ -13,7 +13,7 @@ import SwiftData
 @Model
 final class RouteNode {
     var id: UUID
-    var name: String
+    @Attribute(.unique) var name: String
     var emoji: String
     var nodeDescription: String
     /// 节点经纬度（WGS-84，与 MapKit/苹果地图坐标系一致；中国大陆由 MapKit 自动偏移渲染，不可填高德 GCJ-02）。

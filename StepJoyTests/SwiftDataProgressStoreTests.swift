@@ -1,11 +1,6 @@
-//
-//  SwiftDataProgressStoreTests.swift
-//  StepJoyTests
-//
-//  职责：验证 AppState 首次创建、RouteProgress 首次插入与二次更新。
-//  依赖：SwiftData in-memory 容器、SwiftDataProgressStore。
-//  被谁使用：单元测试。
-//
+// 在与应用相同的模型上验证持久化边界。
+// 依赖 SwiftData 和可注入的提交动作。
+// 每个测试使用独立的内存或磁盘数据库。
 
 import XCTest
 import SwiftData
@@ -13,57 +8,49 @@ import SwiftData
 
 @MainActor
 final class SwiftDataProgressStoreTests: XCTestCase {
-
-    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
-    private var db: TestModelContainer!
-
-    private func makeStore() throws -> (SwiftDataProgressStore, ModelContext) {
-        db = try TestModelContainer(models: [
-            RouteNode.self,
-            Route.self,
-            RouteSegment.self,
-            RouteProgress.self,
-            AppState.self,
-        ])
-        return (SwiftDataProgressStore(context: db.context), db.context)
-    }
-
-    func testLoadStateFirstTimeCreatesOne() throws {
-        let (store, context) = try makeStore()
+    func testLoadStateFirstTimeCreatesOne() async throws {
+        let database = try AppDatabase.make(inMemory: true)
+        let store = SwiftDataProgressStore(context: database.mainContext)
         let state = try store.loadState()
-        XCTAssertNotNil(state.installDate)
-
-        let fetched = try context.fetch(FetchDescriptor<AppState>())
-        XCTAssertEqual(fetched.count, 1)
+        XCTAssertTrue(try store.loadState() === state)
+        XCTAssertEqual(try database.mainContext.fetchCount(FetchDescriptor<AppState>()), 1)
     }
 
-    func testSaveStateRoundTrips() throws {
-        let (store, _) = try makeStore()
-        let state = try store.loadState()
-        state.installDate = Date(timeIntervalSince1970: 1_000)
-        try store.saveState(state)
-
-        let reloaded = try store.loadState()
-        XCTAssertEqual(reloaded.installDate.timeIntervalSince1970, 1_000, accuracy: 0.001)
-    }
-
-    func testSaveProgressInsertsThenUpdates() throws {
-        let (store, context) = try makeStore()
-        let route = Route(name: "测试线路", totalDistance: 1000)
-        context.insert(route)
-
-        let progress = RouteProgress(totalSteps: 100, totalDistance: 500, route: route)
-        try store.saveProgress(progress)
-
-        let loaded = try store.loadProgress(for: route)
-        XCTAssertEqual(loaded?.totalSteps, 100)
-
-        loaded?.totalSteps = 250
-        if let loaded {
-            try store.saveProgress(loaded)
+    func testSaveStateRoundTrips() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "test.store")
+        do {
+            let database = try AppDatabase.make(url: url)
+            let store = SwiftDataProgressStore(context: database.mainContext)
+            let state = try store.loadState()
+            state.dailyStepGoal = 9000
+            let route = Route(name: "测试", totalDistance: 5000)
+            database.mainContext.insert(route)
+            try store.select(route, at: .now, reset: false)
         }
+        let reopened = try AppDatabase.make(url: url)
+        let store = SwiftDataProgressStore(context: reopened.mainContext)
+        XCTAssertEqual(try store.loadState().dailyStepGoal, 9000)
+        XCTAssertEqual(try store.loadState().currentRoute?.name, "测试")
+        XCTAssertEqual(try store.selections().count, 1)
+    }
 
-        let reloaded = try store.loadProgress(for: route)
-        XCTAssertEqual(reloaded?.totalSteps, 250)
+    func testSaveProgressInsertsThenUpdates() async throws {
+        let db = try AppDatabase.make(inMemory: true)
+        let store = SwiftDataProgressStore(context: db.mainContext)
+        let route = Route(name: "测试", totalDistance: 1000)
+        db.mainContext.insert(route)
+        try store.select(route, at: .now, reset: false)
+        let period = try XCTUnwrap(store.selections().first)
+        for steps in [100, 250, 250] {
+            let bucket = HealthUpdate.Bucket(period: period, day: period.start,
+                                             total: HealthSnapshot(steps: steps, distance: 500))
+            try store.commit(.init(totals: [bucket], anchor: .empty, date: .now), routes: [route])
+            XCTAssertEqual(try store.loadAllProgress()[route.id]?.totalSteps, steps)
+        }
+        XCTAssertEqual(period.credits.count, 1)
+        XCTAssertEqual(route.progress?.totalDistance, 500)
     }
 }

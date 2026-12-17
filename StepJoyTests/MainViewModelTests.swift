@@ -2,8 +2,8 @@
 //  MainViewModelTests.swift
 //  StepJoyTests
 //
-//  职责：全 Mock 依赖下验证线路切换、增量累加、节点庆祝。
-//  依赖：MainViewModel、Mock 系列实现。
+//  职责：使用模拟健康记录与内存数据库验证线路切换、增量累加、节点庆祝。
+//  依赖：JourneySyncCoordinator、SwiftData。
 //  被谁使用：单元测试。
 //
 
@@ -14,65 +14,62 @@ import XCTest
 @MainActor
 final class MainViewModelTests: XCTestCase {
 
-    /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
-    private var db: TestModelContainer!
+    private var db: ModelContainer!
+    private var coordinator: JourneySyncCoordinator!
 
-    private func makeSUT(
-        health: MockHealthDataProvider? = nil,
-        store: MockProgressStore? = nil
-    ) -> MainViewModel {
-        // 内存容器提供 modelContext（仅 DailyStepRecord 缓存会写入）。
-        db = try! TestModelContainer(models: [DailyStepRecord.self])
-        return MainViewModel(
-            healthProvider: health ?? MockHealthDataProvider(),
-            routeProvider: MockRouteProvider(),
-            store: store ?? MockProgressStore(),
-            calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()],
-            modelContext: db.context
-        )
+    private func makeSUT(health: MockHealthDataProvider? = nil) -> MainViewModel {
+        db = try! AppDatabase.make(inMemory: true)
+        let source = health ?? MockHealthDataProvider()
+        let journey = RouteProgressService(store: SwiftDataProgressStore(context: db.mainContext),
+                                           provider: MockRouteProvider(), calculator: ProgressCalculator(),
+                                           celebrationRules: [NodeCrossedRule()])
+        let activity = DailyActivityService(health: source, context: db.mainContext)
+        let vm = MainViewModel(activity: activity, journey: journey)
+        coordinator = JourneySyncCoordinator(viewModel: vm, health: source,
+                                             companionService: CompanionProgressService(), modelContext: db.mainContext)
+        coordinator.loadLocalState()
+        for route in journey.routes { db.mainContext.insert(route) }
+        try! db.mainContext.save()
+        return vm
     }
 
     func testSwitchRouteKeepsIndependentProgress() async {
         let health = MockHealthDataProvider()
-        let store = MockProgressStore()
-        let vm = makeSUT(health: health, store: store)
-        await vm.loadAll()
+        let vm = makeSUT(health: health)
+        await coordinator.loadAll()
 
-        XCTAssertEqual(vm.routes.count, 2)
+        XCTAssertEqual(vm.journey.routes.count, 2)
         // 首次使用不默认选线：需用户主动选择后才产生进度。
-        XCTAssertNil(vm.currentRoute)
+        XCTAssertNil(vm.journey.currentRoute)
 
-        let first = vm.routes[0]
-        await vm.switchRoute(to: first)
-        XCTAssertEqual(vm.currentRoute?.name, "环湖漫游")
+        let first = vm.journey.routes[0]
+        await coordinator.switchRoute(to: first)
+        XCTAssertEqual(vm.journey.currentRoute?.name, "环湖漫游")
 
-        health.incrementSteps = 100
-        await vm.syncFromHealth()
-        XCTAssertEqual(vm.currentProgress?.totalSteps, 100)
+        health.add(steps: 100)
+        await coordinator.syncFromHealth()
+        XCTAssertEqual(vm.journey.currentProgress?.totalSteps, 100)
 
-        let second = vm.routes[1]
+        let second = vm.journey.routes[1]
         // 切换时时间窗内没有新步数：切换前的增量应留在原线路，新线路保持 0。
-        health.incrementSteps = 0
-        await vm.switchRoute(to: second)
-        XCTAssertEqual(vm.currentRoute?.name, "城市散步")
-        XCTAssertEqual(vm.currentProgress?.totalSteps ?? 0, 0)
+        await coordinator.switchRoute(to: second)
+        XCTAssertEqual(vm.journey.currentRoute?.name, "城市散步")
+        XCTAssertEqual(vm.journey.currentProgress?.totalSteps ?? 0, 0)
 
-        await vm.switchRoute(to: first)
-        XCTAssertEqual(vm.currentProgress?.totalSteps, 100)
+        await coordinator.switchRoute(to: first)
+        XCTAssertEqual(vm.journey.currentProgress?.totalSteps, 100)
     }
 
     func testSyncAccumulatesIncrement() async {
         let health = MockHealthDataProvider()
-        health.incrementSteps = 200
-        health.incrementDistance = 300
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.switchRoute(to: vm.routes[0])
-        await vm.syncFromHealth()
+        await coordinator.loadAll()
+        await coordinator.switchRoute(to: vm.journey.routes[0])
+        health.add(steps: 200, distance: 300)
+        await coordinator.syncFromHealth()
 
-        XCTAssertEqual(vm.currentProgress?.totalSteps, 200)
-        XCTAssertEqual(vm.currentProgress?.totalDistance ?? 0, 300, accuracy: 0.001)
+        XCTAssertEqual(vm.journey.currentProgress?.totalSteps, 200)
+        XCTAssertEqual(vm.journey.currentProgress?.totalDistance ?? 0, 300, accuracy: 0.001)
     }
 
     /// 回归：日均的分子是「最近 7 天」的合计，分母必须恒为 7。
@@ -87,54 +84,54 @@ final class MainViewModelTests: XCTestCase {
         health.totalDistance = 14_000
         let vm = makeSUT(health: health)
 
-        await vm.loadAll()
+        await coordinator.loadAll()
 
         // 首启不读健康数据（等引导结束后统一同步），所以先显式同步一次再断言日均口径。
-        await vm.syncFromHealth()
+        await coordinator.syncFromHealth()
 
-        XCTAssertEqual(vm.recentAvgDailyDistance, 2_000, accuracy: 0.001)
+        XCTAssertEqual(vm.activity.recentAvgDailyDistance, 2_000, accuracy: 0.001)
     }
 
     /// 「预计完成」与首页日均共用同一个 recentAvgDailyDistance。
     func testEstimatedCompletionUsesRecentAverage() async {
         let health = MockHealthDataProvider()
         health.totalDistance = 14_000
-        health.incrementDistance = 7_000
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        let route = vm.routes[0]
-        await vm.switchRoute(to: route)
-        await vm.syncFromHealth()
+        await coordinator.loadAll()
+        let route = vm.journey.routes[0]
+        await coordinator.switchRoute(to: route)
+        health.add(distance: 7_000)
+        await coordinator.syncFromHealth()
 
         // 环湖漫游 60 km，已走 7 km → 剩余 53 km ÷ 2 km/天 = 26.5 → 27 天。
         let text = CompletionEstimator.text(
-            remainingDistance: route.totalDistance - (vm.currentProgress?.totalDistance ?? 0),
-            averageDailyDistance: vm.recentAvgDailyDistance
+            remainingDistance: route.totalDistance - (vm.journey.currentProgress?.totalDistance ?? 0),
+            averageDailyDistance: vm.activity.recentAvgDailyDistance
         )
         XCTAssertEqual(text, "27天")
     }
 
     func testCrossingNodeTriggersCelebration() async {
         let health = MockHealthDataProvider()
-        health.incrementDistance = 12000
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.switchRoute(to: vm.routes[0])
-        await vm.syncFromHealth()
+        await coordinator.loadAll()
+        await coordinator.switchRoute(to: vm.journey.routes[0])
+        health.add(distance: 12000)
+        await coordinator.syncFromHealth()
 
-        XCTAssertNotNil(vm.celebratedNode)
-        XCTAssertEqual(vm.celebratedNode?.name, "樱花亭")
+        XCTAssertNotNil(vm.journey.celebrations.celebratedNode)
+        XCTAssertEqual(vm.journey.celebrations.celebratedNode?.name, "樱花亭")
     }
 
     func testAuthorizationDeniedSetsFlag() async {
         let health = MockHealthDataProvider()
         health.shouldFailAuthorization = true
         let vm = makeSUT(health: health)
-        await vm.loadAll()
+        await coordinator.loadAll()
         // 首启不自动请求授权（授权只在引导或首页「去授权」里触发），
         // 这里模拟用户点了授权并被拒绝，随后同步也应继续失败、标记不被误清。
-        await vm.requestHealthAuthorization()
-        await vm.syncFromHealth()
+        await coordinator.requestHealthAuthorization()
+        await coordinator.syncFromHealth()
 
         XCTAssertTrue(vm.authorizationDenied)
     }
@@ -148,17 +145,17 @@ final class MainViewModelTests: XCTestCase {
         health.totalSteps = 8_000
         health.totalDistance = 6_000
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.syncFromHealth()
-        XCTAssertEqual(vm.todaySteps, 8_000)
-        XCTAssertTrue(vm.hasFreshTodayData)
+        await coordinator.loadAll()
+        await coordinator.syncFromHealth()
+        XCTAssertEqual(vm.activity.todaySteps, 8_000)
+        XCTAssertTrue(vm.activity.hasFreshTodayData)
 
         // 注入"明天"模拟跨天：今日值必须立刻清零，且标记回到"今天还没读到"。
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-        XCTAssertTrue(vm.rolloverTodayIfNeeded(now: tomorrow))
-        XCTAssertEqual(vm.todaySteps, 0, "跨天后不能留着昨天的步数")
-        XCTAssertEqual(vm.todayDistance, 0, accuracy: 0.001)
-        XCTAssertFalse(vm.hasFreshTodayData, "没读到今天的数据时界面应给占位，而不是 0 或昨天的数字")
+        XCTAssertTrue(vm.activity.rolloverTodayIfNeeded(now: tomorrow))
+        XCTAssertEqual(vm.activity.todaySteps, 0, "跨天后不能留着昨天的步数")
+        XCTAssertEqual(vm.activity.todayDistance, 0, accuracy: 0.001)
+        XCTAssertFalse(vm.activity.hasFreshTodayData, "没读到今天的数据时界面应给占位，而不是 0 或昨天的数字")
     }
 
     /// 回归：跨天后今天这次读取失败，也不能把昨天的数字放回界面。
@@ -166,17 +163,17 @@ final class MainViewModelTests: XCTestCase {
         let health = MockHealthDataProvider()
         health.totalSteps = 8_000
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.syncFromHealth()
+        await coordinator.loadAll()
+        await coordinator.syncFromHealth()
 
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-        vm.rolloverTodayIfNeeded(now: tomorrow)
+        vm.activity.rolloverTodayIfNeeded(now: tomorrow)
         // 健康数据仍未就绪（读取失败）：今日值保持清零 + 未读到状态。
         health.authorized = false
-        await vm.syncFromHealth()
+        await coordinator.syncFromHealth()
 
-        XCTAssertEqual(vm.todaySteps, 0)
-        XCTAssertFalse(vm.hasFreshTodayData)
+        XCTAssertEqual(vm.activity.todaySteps, 0)
+        XCTAssertFalse(vm.activity.hasFreshTodayData)
     }
 
     /// 回归：授权恢复后要能自动复位。
@@ -189,29 +186,29 @@ final class MainViewModelTests: XCTestCase {
         let health = MockHealthDataProvider()
         health.shouldFailAuthorization = true
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.requestHealthAuthorization()
+        await coordinator.loadAll()
+        await coordinator.requestHealthAuthorization()
         XCTAssertTrue(vm.authorizationDenied, "授权被拒时应置位降级标记")
 
         // 用户在系统设置里打开权限：授权请求不再失败、读取也能拿到数据。
         health.shouldFailAuthorization = false
         health.authorized = true
         health.totalSteps = 800
-        health.incrementSteps = 800
-        await vm.syncFromHealth()
+        health.add(steps: 800)
+        await coordinator.syncFromHealth()
 
         XCTAssertFalse(vm.authorizationDenied, "同步成功后必须撤掉降级卡")
-        XCTAssertEqual(vm.todaySteps, 800, "今日步数应恢复读取")
-        XCTAssertEqual(vm.userSteps(on: .now), 800, "今日步数不再被当成「没读到」")
+        XCTAssertEqual(vm.activity.todaySteps, 800, "今日步数应恢复读取")
+        XCTAssertEqual(vm.activity.userSteps(on: .now), 800, "今日步数不再被当成「没读到」")
     }
 
     func testRequestAuthorizationAgainTriggersDialogWhenUndetermined() async {
         let health = MockHealthDataProvider()
         health.authorizationUndetermined = true
-        let vm = makeSUT(health: health)
-        await vm.loadAll()
+        _ = makeSUT(health: health)
+        await coordinator.loadAll()
 
-        let requested = await vm.requestAuthorizationAgain()
+        let requested = await coordinator.requestAuthorizationAgain()
 
         XCTAssertTrue(requested)
         XCTAssertTrue(health.authorized)
@@ -220,54 +217,51 @@ final class MainViewModelTests: XCTestCase {
     func testRequestAuthorizationAgainNeedsSettingsWhenDecided() async {
         let health = MockHealthDataProvider()
         health.authorizationUndetermined = false
-        let vm = makeSUT(health: health)
-        await vm.loadAll()
+        _ = makeSUT(health: health)
+        await coordinator.loadAll()
 
-        let requested = await vm.requestAuthorizationAgain()
+        let requested = await coordinator.requestAuthorizationAgain()
 
         XCTAssertFalse(requested)
     }
 
     func testSuccessfulSyncStartsObserving() async {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.syncFromHealth()
+        _ = makeSUT(health: health)
+        await coordinator.loadAll()
+        await coordinator.syncFromHealth()
 
         XCTAssertTrue(health.isObserving)
     }
 
     func testStopObservingStopsProvider() async {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.syncFromHealth()
+        _ = makeSUT(health: health)
+        await coordinator.loadAll()
+        await coordinator.syncFromHealth()
 
-        vm.stopObserving()
+        coordinator.stopObserving()
         XCTAssertFalse(health.isObserving)
     }
 
     func testObservedChangeTriggersDebouncedSyncOnce() async {
         let health = MockHealthDataProvider()
         let vm = makeSUT(health: health)
-        await vm.loadAll()
-        await vm.switchRoute(to: vm.routes[0])
-        await vm.syncFromHealth()
+        await coordinator.loadAll()
+        await coordinator.switchRoute(to: vm.journey.routes[0])
+        await coordinator.syncFromHealth()
 
-        health.incrementSteps = 500
-        health.incrementDistance = 900
+        health.add(steps: 500, distance: 900)
         // 连续两次变化通知，去抖后应只同步一次（否则步数会累加成 1000）。
-        health.simulateHealthDataChange()
-        health.simulateHealthDataChange()
-
-        let debounced = XCTestExpectation(description: "debounced sync finishes")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            debounced.fulfill()
-        }
-        await fulfillment(of: [debounced], timeout: 3)
-
-        XCTAssertEqual(vm.currentProgress?.totalSteps, 500)
-        XCTAssertEqual(vm.currentProgress?.totalDistance ?? 0, 900, accuracy: 0.001)
+        let reads = health.reads
+        let first = health.simulateHealthDataChange()
+        let second = health.simulateHealthDataChange()
+        await first.value
+        await second.value
+        XCTAssertEqual(health.deliveriesFinished, 2)
+        XCTAssertEqual(health.reads - reads, 1)
+        XCTAssertEqual(vm.journey.currentProgress?.totalSteps, 500)
+        XCTAssertEqual(vm.journey.currentProgress?.totalDistance ?? 0, 900, accuracy: 0.001)
     }
 
     /// 回归：用户「重置线路进度」后必须清掉伙伴的超越基准。
@@ -275,26 +269,9 @@ final class MainViewModelTests: XCTestCase {
     /// 用户回到起点后伙伴自然领先；如果沿用旧基准（上一次是自己领先），
     /// 下一次检测会把"伙伴本来就在前面"当成一次新超越，弹出"伙伴超过你"的误报。
     func testResetRouteProgressClearsCompanionOvertakeBaseline() async {
-        db = try! TestModelContainer(models: [
-            RouteNode.self,
-            Route.self,
-            RouteSegment.self,
-            RouteProgress.self,
-            Companion.self,
-            CompanionRouteProgress.self,
-            DailyStepRecord.self,
-        ])
-        let vm = MainViewModel(
-            healthProvider: MockHealthDataProvider(),
-            routeProvider: MockRouteProvider(),
-            store: MockProgressStore(),
-            calculator: ProgressCalculator(),
-            celebrationRules: [NodeCrossedRule()],
-            modelContext: db.context
-        )
-
-        let route = Route(name: "重置线路", totalDistance: 60_000)
-        db.context.insert(route)
+        let vm = makeSUT()
+        let route = vm.journey.routes[0]
+        await coordinator.switchRoute(to: route)
         let companion = Companion(
             name: "阿步",
             type: .fox,
@@ -302,7 +279,7 @@ final class MainViewModelTests: XCTestCase {
             mode: .fixed,
             dailySteps: 6000
         )
-        db.context.insert(companion)
+        db.mainContext.insert(companion)
         let progress = CompanionRouteProgress(
             totalSteps: 0,
             totalDistance: 8_000,
@@ -311,13 +288,13 @@ final class MainViewModelTests: XCTestCase {
             companion: companion,
             route: route
         )
-        db.context.insert(progress)
-        db.context.saveAndLog()
+        db.mainContext.insert(progress)
+        db.mainContext.saveAndLog()
 
-        vm.currentRoute = route
-        XCTAssertTrue(vm.resetCurrentRouteProgress())
+        await coordinator.resetCurrentRouteProgress()
+        XCTAssertEqual(progress.totalDistance, 8000)
 
-        XCTAssertEqual(vm.currentProgress?.totalDistance ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(vm.journey.currentProgress?.totalDistance ?? -1, 0, accuracy: 0.001)
         XCTAssertNil(progress.lastOvertakeLeaderRaw)
     }
 }
