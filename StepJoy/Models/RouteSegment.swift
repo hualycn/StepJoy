@@ -17,6 +17,9 @@ final class RouteSegment {
     var distanceFromStart: Double
     var route: Route
     var node: RouteNode
+    // 环线两端共用同一个地点，文案和图标属于各自的路段。
+    var displayEmoji: String?
+    var displayDescription: String?
 
     init(id: UUID = UUID(), order: Int, distanceFromStart: Double, route: Route, node: RouteNode) {
         self.id = id

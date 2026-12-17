@@ -10,6 +10,7 @@
 import XCTest
 @testable import StepJoy
 
+@MainActor
 final class CompletionEstimatorTests: XCTestCase {
 
     func testCompletedWhenNoRemainingDistance() {

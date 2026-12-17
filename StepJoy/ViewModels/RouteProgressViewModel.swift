@@ -122,8 +122,8 @@ enum RouteDisplayBuilder {
             NodeDisplayItem(
                 id: segment.node.id,
                 name: segment.node.name,
-                emoji: segment.node.emoji,
-                nodeDescription: segment.node.nodeDescription,
+                emoji: segment.displayEmoji ?? segment.node.emoji,
+                nodeDescription: segment.displayDescription ?? segment.node.nodeDescription,
                 distanceFromStart: segment.distanceFromStart,
                 status: status(
                     index: index,

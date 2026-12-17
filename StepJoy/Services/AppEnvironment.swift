@@ -18,8 +18,39 @@ struct AppEnvironment {
     let companionService: CompanionProgressService
     let coordinator: JourneySyncCoordinator
 
-    init(modelContext: ModelContext) {
-        let container = AppContainer(modelContext: modelContext)
+    static var unitTestHost: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            && !ProcessInfo.processInfo.arguments.contains("-uiTesting")
+        #else
+        false
+        #endif
+    }
+
+    static var isTesting: Bool {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        return unitTestHost || arguments.contains("-uiTesting") || arguments.contains("-uiDebugScreen")
+        #else
+        return false
+        #endif
+    }
+
+    init(modelContext: ModelContext, simulated: Bool = false) {
+        let health: HealthDataProvider
+        #if DEBUG
+        if simulated {
+            let mock = MockHealthDataProvider()
+            mock.totalSteps = 4200
+            mock.totalDistance = 2940
+            health = mock
+        } else {
+            health = HealthKitManager()
+        }
+        #else
+        health = HealthKitManager()
+        #endif
+        let container = AppContainer(modelContext: modelContext, health: health)
         let viewModel = container.makeMainViewModel()
         let companionService = container.makeCompanionService()
         let coordinator = JourneySyncCoordinator(

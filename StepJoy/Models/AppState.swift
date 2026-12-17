@@ -15,14 +15,13 @@ final class AppState {
     var id: UUID
     var installDate: Date
     var currentRoute: Route?
-    /// 全局 HealthKit 增量同步游标：最后一次成功同步到线路进度的时间。
-    /// 所有线路共用这一个游标，保证每笔步数/距离只计入一次（计入同步时的选中线路），
-    /// 切换线路不会让同一时间窗的数据被多条线路重复累计。
-    /// 可选类型：nil 表示尚未同步过任何数据；同时兼容旧版存储的轻量迁移（新增属性不强制非空）。
+    /// 最近一次成功提交进度的时间。归属按选择时段判断，锚点仅用于发现变化。
     var lastSyncAt: Date?
     /// 增量同步锚点：步数样本（已归档的 HKQueryAnchor）。与 lastSyncAt 配合保证每笔数据只计一次。
     /// 可选类型：兼容旧版存储的轻量迁移（新增属性不强制非空）。
     var stepAnchor: Data?
+    /// 首次迁移后保持不变，保证带锚点查询和重新扫描的范围一致。
+    var trackingStart: Date?
     /// 增量同步锚点：步行+跑步距离样本（已归档的 HKQueryAnchor）。
     var distanceAnchor: Data?
     /// 当前激活的同行伙伴，nil 表示未启用伙伴功能。

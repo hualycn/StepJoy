@@ -3,7 +3,7 @@
 //  StepJoy
 //
 //  职责：应用入口，装配 SwiftData 容器并在首次启动时写入内置线路种子。
-//  依赖：SwiftData（10 个 @Model）、SeedDataImporter。
+//  依赖：AppDatabase、SeedDataImporter。
 //  被谁使用：系统（@main）。
 //
 
@@ -21,31 +21,17 @@ struct StepJoyApp: App {
     @State private var environment: AppEnvironment
 
     init() {
-        let schema = Schema([
-            RouteNode.self,
-            Route.self,
-            RouteSegment.self,
-            RouteProgress.self,
-            AppState.self,
-            Companion.self,
-            CompanionRouteProgress.self,
-            OvertakeEvent.self,
-            CompanionDiary.self,
-            DailyStepRecord.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
+        let isolated = AppEnvironment.isTesting
         // 持久化容器创建失败（例如迁移异常）时降级为内存容器：
         // 宁可丢失本地进度让用户能打开 App，也不要直接闪退。
         do {
-            sharedModelContainer = try ModelContainer(for: schema, configurations: [modelConfiguration])
+            sharedModelContainer = try AppDatabase.make(inMemory: isolated)
         } catch {
             appLogger.error("持久化容器创建失败，降级为内存容器: \(error.localizedDescription, privacy: .public)")
             // 让界面能告诉用户"这次的数据不会保存"，而不是默默变空。
             AppDiagnostics.markStorageFallback(reason: error.localizedDescription)
-            let memoryConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             do {
-                sharedModelContainer = try ModelContainer(for: schema, configurations: [memoryConfiguration])
+                sharedModelContainer = try AppDatabase.make(inMemory: true)
             } catch {
                 fatalError("Could not create even an in-memory ModelContainer: \(error)")
             }
@@ -59,17 +45,21 @@ struct StepJoyApp: App {
 
         // 启动即装配并开始监听健康数据（含后台投递注册）。
         // 只注册观察查询，不会触发任何授权弹窗；真正的取数仍然遵守"用户明确授权后"的既有流程。
-        let environment = AppEnvironment(modelContext: sharedModelContainer.mainContext)
+        let environment = AppEnvironment(modelContext: sharedModelContainer.mainContext, simulated: isolated)
         environment.startHealthObservation()
         _environment = State(initialValue: environment)
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(environment: environment)
+            if AppEnvironment.unitTestHost {
+                Color.clear
+            } else {
+                ContentView(environment: environment)
                 // 外观设置（浅色/深色/跟随系统）。sheet / fullScreenCover 里的内容还要各自
                 // 再贴一次 .appAppearance()，否则已经打开的表单不会跟随变化（原因见 AppAppearance.swift）。
-                .appAppearance()
+                    .appAppearance()
+            }
         }
         .modelContainer(sharedModelContainer)
     }

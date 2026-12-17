@@ -12,10 +12,11 @@ import SwiftData
 
 struct AppContainer {
     let modelContext: ModelContext
+    let health: HealthDataProvider
 
     func makeMainViewModel() -> MainViewModel {
         MainViewModel(
-            healthProvider: HealthKitManager(),
+            healthProvider: health,
             routeProvider: SwiftDataRouteProvider(context: modelContext),
             store: SwiftDataProgressStore(context: modelContext),
             calculator: ProgressCalculator(),

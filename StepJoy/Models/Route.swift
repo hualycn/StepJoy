@@ -68,11 +68,11 @@ final class Route {
     /// 难度原始值（持久化字段）。计算属性 `difficulty` 提供类型安全访问。
     var difficultyRaw: String
     /// 所属父线路名（仅长线路章节有值，普通线路为空字符串）。
-    var seriesName: String
+    var seriesName: String = ""
     /// 章序（从 1 开始；0 表示这不是一条章节线路）。
-    var chapterIndex: Int
+    var chapterIndex: Int = 0
     /// 章节总数（0 表示这不是一条章节线路）。
-    var chapterCount: Int
+    var chapterCount: Int = 0
     @Relationship(deleteRule: .cascade, inverse: \RouteSegment.route)
     var segments: [RouteSegment]
     @Relationship(deleteRule: .cascade, inverse: \RouteProgress.route)

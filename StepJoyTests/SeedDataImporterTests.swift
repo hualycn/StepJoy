@@ -23,7 +23,7 @@ final class SeedDataImporterTests: XCTestCase {
             Route.self,
             RouteSegment.self,
             RouteProgress.self,
-            AppState.self,
+            AppState.self, SeedMetadata.self, RouteSelectionPeriod.self,
         ])
         return db.context
     }
@@ -91,6 +91,15 @@ final class SeedDataImporterTests: XCTestCase {
         XCTAssertEqual(segments.first?.node.id, segments.last?.node.id)
         XCTAssertEqual(segments.first?.distanceFromStart, 0)
         XCTAssertEqual(segments.last?.distanceFromStart, loop.totalDistance)
+        let nodes = RouteDisplayBuilder.nodeItems(segments: segments, doneDistance: 0, nextIndex: 1)
+        let definition = try XCTUnwrap(SeedData.routes.first { $0.name == loop.name })
+        XCTAssertEqual(nodes.first?.emoji, definition.nodes.first?.emoji)
+        XCTAssertEqual(nodes.last?.emoji, definition.nodes.last?.emoji)
+        XCTAssertEqual(nodes.last?.nodeDescription, definition.nodes.last?.description)
+        try context.fetch(FetchDescriptor<SeedMetadata>()).first?.version = "old"
+        try SeedDataImporter.seedIfNeeded(context: context)
+        XCTAssertEqual(segments.first?.displayDescription, definition.nodes.first?.description)
+        XCTAssertEqual(segments.last?.displayDescription, definition.nodes.last?.description)
     }
 
     func testSeedNodesHaveValidCoordinates() throws {

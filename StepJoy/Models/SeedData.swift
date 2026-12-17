@@ -58,7 +58,7 @@ struct SeedRouteDefinition {
 enum SeedData {
     /// 内置内容版本：每次修改内置线路内容（新增线路 / 切分章节 / 修正里程或坐标）都要 +1。
     /// SeedDataImporter 会据此对老用户做增量同步；不升版本的话修正只对新安装生效。
-    static let version = 9
+    static let version = 10
 
     /// 线路库 = 21 条基础线路 + 17 条长线路章节。
     /// 章节由基础线路按节点区间派生（见 chapterRoutes），坐标与父线路完全共用。
@@ -79,7 +79,7 @@ enum SeedData {
         }
 
         for route in routes {
-            mix("R|\(route.name)|\(route.emoji)|\(route.totalDistance)|\(route.difficulty.rawValue)")
+            mix("R|\(route.name)|\(route.summary)|\(route.emoji)|\(route.totalDistance)|\(route.difficulty.rawValue)")
             mix("|\(route.chapterInfo?.parentName ?? "")|\(route.chapterInfo?.index ?? 0)|\(route.chapterInfo?.count ?? 0)")
             for node in route.nodes {
                 mix("N|\(node.name)|\(node.emoji)|\(node.description)|\(node.distanceFromStart)")

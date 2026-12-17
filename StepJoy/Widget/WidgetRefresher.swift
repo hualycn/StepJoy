@@ -26,6 +26,11 @@ enum WidgetRefresher {
     /// 触发刷新的最小时间间隔（秒）。
     static let minimumInterval: TimeInterval = 10 * 60
 
+    static func update(_ input: WidgetSnapshotBuilder.Input, force: Bool = false) {
+        guard !AppDiagnostics.isStorageDegraded, !AppEnvironment.isTesting else { return }
+        update(input, force: force, defaults: WidgetSnapshotStore.sharedDefaults)
+    }
+
     /// 组装快照 → 写入 App Group → 按需请求 WidgetKit 刷新。
     ///
     /// - Parameters:
@@ -48,7 +53,7 @@ enum WidgetRefresher {
     static func update(
         _ input: WidgetSnapshotBuilder.Input,
         force: Bool = false,
-        defaults: UserDefaults? = WidgetSnapshotStore.sharedDefaults,
+        defaults: UserDefaults?,
         reload: (() -> Void)? = nil
     ) -> WidgetSnapshot {
         let snapshot = WidgetSnapshotBuilder.make(input)

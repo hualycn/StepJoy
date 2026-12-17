@@ -1,55 +1,24 @@
-//
-//  ContentView.swift
-//  StepJoy
-//
-//  职责：主界面容器，装配 AppContainer 生成 MainViewModel 与伙伴服务并渲染底部 Tab。
-//  依赖：AppContainer、MainViewModel、CompanionProgressService、RootTabView、SwiftData（modelContext）。
-//  被谁使用：StepJoyApp。
-//
+// 展示应用入口及预览。
+// 依赖 AppEnvironment，预览使用独立内存库。
+// 由 StepJoyApp 创建。
 
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    /// App 层装配好的依赖（后台投递需要在界面出现前就完成装配，见 AppEnvironment）。
-    /// nil 时回退到"界面内懒装配"，仅供 Preview / 单测使用。
-    var environment: AppEnvironment? = nil
-
-    @Environment(\.modelContext) private var modelContext
-    @State private var fallbackEnvironment: AppEnvironment?
+    let environment: AppEnvironment
 
     var body: some View {
-        Group {
-            if let resolved = environment ?? fallbackEnvironment {
-                RootTabView(
-                    viewModel: resolved.viewModel,
-                    companionService: resolved.companionService,
-                    coordinator: resolved.coordinator
-                )
-            } else {
-                ProgressView()
-                    .task {
-                        let built = AppEnvironment(modelContext: modelContext)
-                        built.startHealthObservation()
-                        fallbackEnvironment = built
-                    }
-            }
-        }
+        RootTabView(viewModel: environment.viewModel,
+                    companionService: environment.companionService,
+                    coordinator: environment.coordinator)
     }
 }
 
 #Preview {
-    ContentView()
-        .modelContainer(for: [
-            RouteNode.self,
-            Route.self,
-            RouteSegment.self,
-            RouteProgress.self,
-            AppState.self,
-            Companion.self,
-            CompanionRouteProgress.self,
-            OvertakeEvent.self,
-            CompanionDiary.self,
-            DailyStepRecord.self,
-        ], inMemory: true)
+    let database = try! AppDatabase.make(inMemory: true)
+    let environment = AppEnvironment(modelContext: database.mainContext, simulated: true)
+    ContentView(environment: environment)
+        .modelContainer(database)
+        .task { try? SeedDataImporter.seedIfNeeded(context: database.mainContext) }
 }
