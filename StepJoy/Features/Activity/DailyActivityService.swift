@@ -13,12 +13,12 @@ final class DailyActivityService {
     private(set) var todayReadAt: Date?
     private(set) var noVisibleData = false
     private var todayDataDay: Date?
-    var todaySteps = 0
-    var todayDistance = 0.0
-    var todayCalories = 0.0
-    var todayActiveMinutes = 0
-    var recentAvgDailyDistance: Double = 0
-    var weeklyData: [DailyStepRecord] = []
+    private(set) var todaySteps = 0
+    private(set) var todayDistance = 0.0
+    private(set) var todayCalories = 0.0
+    private(set) var todayActiveMinutes = 0
+    private(set) var recentAvgDailyDistance: Double = 0
+    private(set) var weeklyData: [DailyStepRecord] = []
     var hasFreshTodayData: Bool {
         guard let todayDataDay else { return false }
         return Calendar.current.isDate(todayDataDay, inSameDayAs: .now)
@@ -162,7 +162,10 @@ final class DailyActivityService {
         guard let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: end)) else { return }
         do {
             let week = try await healthProvider.fetchTotal(from: start, to: end)
-            guard week.hasData else { return }
+            guard week.hasData else {
+                recentAvgDailyDistance = 0
+                return
+            }
             recentAvgDailyDistance = week.distance / Self.recentAverageDays
         } catch {
         }

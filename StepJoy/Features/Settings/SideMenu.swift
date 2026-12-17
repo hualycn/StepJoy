@@ -186,9 +186,9 @@ private struct HelpContent: View {
             InfoEntry(icon: "heart.text.square", title: "步数和距离从哪里来？",
                       detail: "读取「健康」App 的「步数」与「步行+跑步距离」两类数据，口径与系统健康 App 一致。App 不读取定位，也不读取其他健康信息。"),
             InfoEntry(icon: "clock.arrow.circlepath", title: "为什么数据比健康 App 慢一点？",
-                      detail: "只在打开 App、回到前台或下拉刷新时才同步；刚走完的几步可能等下次同步才出现在线路上。"),
+                      detail: "系统会在健康数据更新时通知步里，后台投递可能延迟。打开步里或下拉刷新可以主动同步。"),
             InfoEntry(icon: "sparkles", title: "首次安装为什么从 0 开始？",
-                      detail: "只统计安装之后的运动数据，安装之前的健康数据不会计入线路，这样每条线路都是从起点真正开始走。"),
+                      detail: "线路从选定时开始累计。首页的今日数据与近 7 天记录来自「健康」，可能包括选线之前的运动。"),
             InfoEntry(icon: "internaldrive", title: "数据会上传吗？",
                       detail: "不会。没有账号、没有后端，所有数据只存在这台设备上；删除 App 即清除全部数据。"),
         ]),
@@ -196,9 +196,11 @@ private struct HelpContent: View {
             InfoEntry(icon: "arrow.triangle.swap", title: "换一条线路，原来的进度会带过去吗？",
                       detail: "不会。每条线路的进度独立保存，而且只累计「这条线路被选中期间」走过的步数与距离。"),
             InfoEntry(icon: "hourglass", title: "选中线路之前走的步数算吗？",
-                      detail: "不算。还没选择线路时的数据不会计入任何线路；选定线路之后才开始累计。"),
+                      detail: "没有选线时的运动不计入线路。延迟到达的数据按运动开始时间计入当时选中的线路。"),
             InfoEntry(icon: "calendar", title: "很久没打开 App 会怎样？",
                       detail: "下次打开时会把这段时间的数据补记到当时选中的那条线路上；如果当时没有选中线路，这段时间不计入任何线路。"),
+            InfoEntry(icon: "arrow.counterclockwise", title: "重置进度会影响伙伴吗？",
+                      detail: "重置只清零当前线路上你的累计步数和距离。伙伴位置、日记和其他线路会保留。"),
             InfoEntry(icon: "mappin.and.ellipse", title: "线路里的「节点」是什么？",
                       detail: "是线路上可以点亮的里程碑（城市、景点、垭口等）。走到该节点的里程就会点亮它，并弹出庆祝动画。"),
         ]),
@@ -206,15 +208,15 @@ private struct HelpContent: View {
             InfoEntry(icon: "pawprint", title: "伙伴的每日强度能改吗？",
                       detail: "可以。伙伴页点「更换」，可选 3k / 6k / 10k / 15k 四档预设，也可以自定义 500–60000 步/天。"),
             InfoEntry(icon: "figure.walk.arrival", title: "影子模式是什么？",
-                      detail: "伙伴每天走你昨天的步数。建议先用「固定节奏」走一天，了解自己的运动节奏后再开启。"),
+                      detail: "伙伴用你昨天的步数作为今天的目标，每天 6 点到 22 点前进。读不到昨天的步数时会先休息。"),
             InfoEntry(icon: "arrow.up.arrow.down", title: "伙伴跑到我前面了怎么办？",
                       detail: "伙伴按每天固定强度推进，你走得少它就会领先。可以调低强度，或在伙伴页的「调整伙伴位置」里让它回到起点、与你平齐。"),
             InfoEntry(icon: "questionmark.circle", title: "怎么换伙伴、换线路？",
-                      detail: "伙伴页右上角「更换」换伙伴；首页或线路页右上角可以切换线路。"),
+                      detail: "在伙伴页更换形象，同一线路上的位置会保留。切换线路后伙伴暂停原线路，切回来从原位置继续。"),
         ]),
         HelpGroup(title: "其他", entries: [
             InfoEntry(icon: "iphone.and.arrow.forward", title: "换手机能带走进度吗？",
-                      detail: "当前版本进度只保存在本机，暂不支持导出或迁移，换机会从 0 开始，后续版本会考虑加入导出。"),
+                      detail: "进度只保存在本机，步里不提供跨设备同步。"),
             InfoEntry(icon: "envelope", title: "怎么反馈问题或建议？",
                       detail: "菜单 →「反馈与联系」，可以发邮件，也可以到小红书主页留言。"),
         ]),
@@ -328,13 +330,13 @@ private struct FeedbackContent: View {
 
 private struct FeatureGuideContent: View {
     private let features: [InfoEntry] = [
-        InfoEntry(icon: "figure.walk", title: "步数记录", detail: "从「健康」读取步数与步行距离，自动累计今日与安装以来的运动数据。"),
+        InfoEntry(icon: "figure.walk", title: "步数记录", detail: "展示今日和近 7 天的步数、步行与跑步距离。线路只统计选中期间的运动。"),
         InfoEntry(icon: "map", title: "云旅行线路", detail: "把走过的里程映射到内置线路（如大运河、长城等），实时显示你在线路上的位置。"),
         InfoEntry(icon: "mappin.and.ellipse", title: "线路节点", detail: "每条线路按节点分段，已到达、进行中、未到达三种状态一目了然。"),
         InfoEntry(icon: "arrow.triangle.swap", title: "多条线路", detail: "随时切换线路，每条线路独立保存进度，互不影响。"),
         InfoEntry(icon: "pawprint", title: "同行伙伴", detail: "选一位虚拟伙伴一起走同一条线路：它按固定节奏或你昨天的步数前进，超越与被超越都会记进旅行日记。"),
         InfoEntry(icon: "book", title: "旅行日记", detail: "伙伴会在到达新节点、超越或被超越时写下旅途记录，可随时翻看或删除。"),
-        InfoEntry(icon: "arrow.clockwise", title: "自动同步", detail: "打开 App、回到前台或下拉刷新时，自动同步最新健康数据。"),
+        InfoEntry(icon: "arrow.clockwise", title: "自动同步", detail: "打开 App、回到前台、下拉刷新或收到系统健康数据更新时同步。"),
         InfoEntry(icon: "party.popper", title: "节点庆祝", detail: "抵达节点或路段推进时，弹出庆祝动画为你加油。"),
     ]
 
@@ -361,7 +363,9 @@ struct PrivacyContent: View {
     private let rows: [InfoEntry] = [
         InfoEntry(icon: "eye", title: "读取范围", detail: "仅读取「步数」与「步行+跑步距离」两类数据，不触碰其他健康信息。"),
         InfoEntry(icon: "internaldrive", title: "本地存储", detail: "线路进度与应用设置仅保存在本机，无账号、无后端。"),
-        InfoEntry(icon: "hand.raised", title: "绝不上传", detail: "健康数据不出设备，删除 App 即清除全部数据。"),
+        InfoEntry(icon: "hand.raised", title: "绝不上传", detail: "数据保存在本机。步里不保存原始健康样本，也不上传健康数据。"),
+        InfoEntry(icon: "internaldrive", title: "本地记录", detail: "步里保存每日汇总、选线时段、同步位置、线路进度、伙伴和日记，用于计算进度和展示趋势。"),
+        InfoEntry(icon: "square.grid.2x2", title: "桌面和锁屏", detail: "步里与自己的组件共享汇总快照和显示设置。你可以在「组件说明」里隐藏锁屏上的具体步数。"),
         InfoEntry(icon: "gearshape", title: "权限管理", detail: "可随时在 系统设置 → 隐私与安全性 → 健康 → 步里 中开启或关闭授权。"),
     ]
 

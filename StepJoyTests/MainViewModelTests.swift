@@ -17,8 +17,8 @@ final class MainViewModelTests: XCTestCase {
     private var db: ModelContainer!
     private var coordinator: JourneySyncCoordinator!
 
-    private func makeSUT(health: MockHealthDataProvider? = nil) -> MainViewModel {
-        db = try! AppDatabase.make(inMemory: true)
+    private func makeSUT(health: MockHealthDataProvider? = nil) throws -> MainViewModel {
+        db = try AppDatabase.make(inMemory: true)
         let source = health ?? MockHealthDataProvider()
         let journey = RouteProgressService(store: SwiftDataProgressStore(context: db.mainContext),
                                            provider: MockRouteProvider(), calculator: ProgressCalculator(),
@@ -27,15 +27,17 @@ final class MainViewModelTests: XCTestCase {
         let vm = MainViewModel(activity: activity, journey: journey)
         coordinator = JourneySyncCoordinator(viewModel: vm, health: source,
                                              companionService: CompanionProgressService(), modelContext: db.mainContext)
-        coordinator.loadLocalState()
+        guard coordinator.loadLocalState(), journey.routes.count == 2 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         for route in journey.routes { db.mainContext.insert(route) }
-        try! db.mainContext.save()
+        try db.mainContext.save()
         return vm
     }
 
-    func testSwitchRouteKeepsIndependentProgress() async {
+    func testSwitchRouteKeepsIndependentProgress() async throws {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
 
         XCTAssertEqual(vm.journey.routes.count, 2)
@@ -60,9 +62,9 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(vm.journey.currentProgress?.totalSteps, 100)
     }
 
-    func testSyncAccumulatesIncrement() async {
+    func testSyncAccumulatesIncrement() async throws {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.switchRoute(to: vm.journey.routes[0])
         health.add(steps: 200, distance: 300)
@@ -78,11 +80,11 @@ final class MainViewModelTests: XCTestCase {
     /// 于是新装用户头几天的日均被放大最多 7 倍，「预计完成」严重偏乐观，
     /// 还和首页显示的日均互相矛盾。安装当天（本用例的 Mock 状态：installDate = 现在）
     /// 也必须除以 7。
-    func testRecentAverageAlwaysDividesBySevenDays() async {
+    func testRecentAverageAlwaysDividesBySevenDays() async throws {
         let health = MockHealthDataProvider()
         // 最近 7 天合计 14 km（MockHealthDataProvider 不区分时间窗，直接返回该值）。
         health.totalDistance = 14_000
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
 
         await coordinator.loadAll()
 
@@ -93,10 +95,10 @@ final class MainViewModelTests: XCTestCase {
     }
 
     /// 「预计完成」与首页日均共用同一个 recentAvgDailyDistance。
-    func testEstimatedCompletionUsesRecentAverage() async {
+    func testEstimatedCompletionUsesRecentAverage() async throws {
         let health = MockHealthDataProvider()
         health.totalDistance = 14_000
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         let route = vm.journey.routes[0]
         await coordinator.switchRoute(to: route)
@@ -111,9 +113,9 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(text, "27天")
     }
 
-    func testCrossingNodeTriggersCelebration() async {
+    func testCrossingNodeTriggersCelebration() async throws {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.switchRoute(to: vm.journey.routes[0])
         health.add(distance: 12000)
@@ -123,10 +125,10 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(vm.journey.celebrations.celebratedNode?.name, "樱花亭")
     }
 
-    func testAuthorizationDeniedSetsFlag() async {
+    func testAuthorizationDeniedSetsFlag() async throws {
         let health = MockHealthDataProvider()
         health.shouldFailAuthorization = true
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         // 首启不自动请求授权（授权只在引导或首页「去授权」里触发），
         // 这里模拟用户点了授权并被拒绝，随后同步也应继续失败、标记不被误清。
@@ -140,11 +142,11 @@ final class MainViewModelTests: XCTestCase {
     ///
     /// 场景：App 整夜留在前台、或回前台那次同步被在途同步挡掉，于是 00:05 打开时
     /// "今日步数"显示的还是昨天的 8,000。修复后跨天会立刻复位，并回到"今天还没读到"。
-    func testRolloverClearsYesterdayValuesBeforeNewDayDataArrives() async {
+    func testRolloverClearsYesterdayValuesBeforeNewDayDataArrives() async throws {
         let health = MockHealthDataProvider()
         health.totalSteps = 8_000
         health.totalDistance = 6_000
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.syncFromHealth()
         XCTAssertEqual(vm.activity.todaySteps, 8_000)
@@ -159,10 +161,10 @@ final class MainViewModelTests: XCTestCase {
     }
 
     /// 回归：跨天后今天这次读取失败，也不能把昨天的数字放回界面。
-    func testFailedTodayReadAfterRolloverKeepsPlaceholder() async {
+    func testFailedTodayReadAfterRolloverKeepsPlaceholder() async throws {
         let health = MockHealthDataProvider()
         health.totalSteps = 8_000
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.syncFromHealth()
 
@@ -182,10 +184,10 @@ final class MainViewModelTests: XCTestCase {
     /// 回 App 下拉刷新。此前只有点「去授权」才会清 `authorizationDenied`，
     /// 表现为"数据其实已经读到了，首页却一直挂着「还没读到健康数据」"，
     /// 且 `userSteps(on:)` 会把今天当成"没读到"，伙伴影子模式一并停摆。
-    func testSuccessfulSyncClearsDeniedFlagAfterAuthorizationRestored() async {
+    func testSuccessfulSyncClearsDeniedFlagAfterAuthorizationRestored() async throws {
         let health = MockHealthDataProvider()
         health.shouldFailAuthorization = true
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.requestHealthAuthorization()
         XCTAssertTrue(vm.authorizationDenied, "授权被拒时应置位降级标记")
@@ -202,10 +204,10 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertEqual(vm.activity.userSteps(on: .now), 800, "今日步数不再被当成「没读到」")
     }
 
-    func testRequestAuthorizationAgainTriggersDialogWhenUndetermined() async {
+    func testRequestAuthorizationAgainTriggersDialogWhenUndetermined() async throws {
         let health = MockHealthDataProvider()
         health.authorizationUndetermined = true
-        _ = makeSUT(health: health)
+        _ = try makeSUT(health: health)
         await coordinator.loadAll()
 
         let requested = await coordinator.requestAuthorizationAgain()
@@ -214,10 +216,10 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertTrue(health.authorized)
     }
 
-    func testRequestAuthorizationAgainNeedsSettingsWhenDecided() async {
+    func testRequestAuthorizationAgainNeedsSettingsWhenDecided() async throws {
         let health = MockHealthDataProvider()
         health.authorizationUndetermined = false
-        _ = makeSUT(health: health)
+        _ = try makeSUT(health: health)
         await coordinator.loadAll()
 
         let requested = await coordinator.requestAuthorizationAgain()
@@ -225,18 +227,18 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertFalse(requested)
     }
 
-    func testSuccessfulSyncStartsObserving() async {
+    func testSuccessfulSyncStartsObserving() async throws {
         let health = MockHealthDataProvider()
-        _ = makeSUT(health: health)
+        _ = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.syncFromHealth()
 
         XCTAssertTrue(health.isObserving)
     }
 
-    func testStopObservingStopsProvider() async {
+    func testStopObservingStopsProvider() async throws {
         let health = MockHealthDataProvider()
-        _ = makeSUT(health: health)
+        _ = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.syncFromHealth()
 
@@ -244,9 +246,9 @@ final class MainViewModelTests: XCTestCase {
         XCTAssertFalse(health.isObserving)
     }
 
-    func testObservedChangeTriggersDebouncedSyncOnce() async {
+    func testObservedChangeTriggersDebouncedSyncOnce() async throws {
         let health = MockHealthDataProvider()
-        let vm = makeSUT(health: health)
+        let vm = try makeSUT(health: health)
         await coordinator.loadAll()
         await coordinator.switchRoute(to: vm.journey.routes[0])
         await coordinator.syncFromHealth()
@@ -268,8 +270,8 @@ final class MainViewModelTests: XCTestCase {
     ///
     /// 用户回到起点后伙伴自然领先；如果沿用旧基准（上一次是自己领先），
     /// 下一次检测会把"伙伴本来就在前面"当成一次新超越，弹出"伙伴超过你"的误报。
-    func testResetRouteProgressClearsCompanionOvertakeBaseline() async {
-        let vm = makeSUT()
+    func testResetRouteProgressClearsCompanionOvertakeBaseline() async throws {
+        let vm = try makeSUT()
         let route = vm.journey.routes[0]
         await coordinator.switchRoute(to: route)
         let companion = Companion(

@@ -11,10 +11,7 @@ extension JourneySyncCoordinator {
 
     private var userDistance: Double { viewModel.journey.currentProgress?.totalDistance ?? 0 }
 
-    var currentCompanion: Companion? {
-        if let active = appState?.currentCompanion { return active }
-        return (try? modelContext.fetch(FetchDescriptor<Companion>()))?.first { $0.isActive }
-    }
+    var currentCompanion: Companion? { appState?.currentCompanion }
 
     var currentCompanionProgress: CompanionRouteProgress? {
         guard let companion = currentCompanion, let route = currentRoute else { return nil }
@@ -41,7 +38,7 @@ extension JourneySyncCoordinator {
         settleCompanionProgress()
         checkCompanionNodeProgress()
         let overtakeEvent = detectOvertakeAndGenerateDiary()
-        checkActivityNotifications()
+        reconcileNotificationsWithCurrentSteps()
         let isMilestone = overtakeEvent != nil
             || viewModel.journey.celebrations.celebratedNode != nil
             || viewModel.journey.celebrations.finishedRouteName != nil
@@ -115,13 +112,7 @@ extension JourneySyncCoordinator {
         )
     }
 
-    private func checkActivityNotifications() {
-        guard viewModel.activity.todaySteps != lastReconciledSteps else { return }
-        lastReconciledSteps = viewModel.activity.todaySteps
-        reconcileNotificationsWithCurrentSteps()
-    }
-
-    func reconcileNotificationsWithCurrentSteps() {
+    private func reconcileNotificationsWithCurrentSteps() {
         companionService.notifications?.reconcile(goal: appState?.dailyStepGoal ?? 6000,
                                                   today: viewModel.activity.todaySteps)
     }

@@ -27,8 +27,7 @@ struct OnboardingFlow: View {
     /// 用户选择"暂不授权"时这里不会再弹系统框，只在首页展示降级卡片。
     let onComplete: (Route?, Companion?) -> Void
 
-    /// 引导步骤。数字即顺序，按钮一律用 `Step.xxx.rawValue` 赋值——
-    /// 之前用裸数字时"下一步"写成了当前步自己的编号，点下去等于原地重设，页面看起来毫无反应。
+    /// 声明顺序同时决定进度指示和返回目标。
     private enum Step: Int, CaseIterable {
         case welcome
         case healthAuthorization
@@ -38,7 +37,7 @@ struct OnboardingFlow: View {
         case ready
     }
 
-    @State private var step: Int = Step.welcome.rawValue
+    @State private var step = Step.welcome
     @State private var selectedRoute: Route?
     /// 引导里选中的伙伴（含"暂不选择"的 nil）：只有收口页的「开始走路」才真正落库。
     @State private var selectedCompanion: Companion?
@@ -52,7 +51,7 @@ struct OnboardingFlow: View {
             VStack(spacing: 0) {
                 stepIndicator
                 Group {
-                    switch Step(rawValue: step) ?? .welcome {
+                    switch step {
                     case .welcome:
                         welcomeStep
                     case .healthAuthorization:
@@ -69,14 +68,15 @@ struct OnboardingFlow: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if step > 0 {
+                    if let previous = Step(rawValue: step.rawValue - 1) {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { step -= 1 }
+                            withAnimation(.easeInOut(duration: 0.2)) { step = previous }
                         } label: {
                             Image(systemName: "chevron.left")
                                 .font(.system(size: 17, weight: .semibold))
                         }
                         .accessibilityLabel("上一步")
+                        .disabled(isRequestingAuthorization)
                     }
                 }
             }
@@ -91,18 +91,18 @@ struct OnboardingFlow: View {
             HStack(spacing: 6) {
                 ForEach(0..<stepCount, id: \.self) { index in
                     Capsule()
-                        .fill(index <= step ? Color.themeAccent : Color.themeTrack)
-                        .frame(width: index == step ? 20 : 8, height: 6)
+                        .fill(index <= step.rawValue ? Color.themeAccent : Color.themeTrack)
+                        .frame(width: index == step.rawValue ? 20 : 8, height: 6)
                         .animation(.easeInOut(duration: 0.2), value: step)
                 }
             }
-            Text("第 \(step + 1) 步 / 共 \(stepCount) 步")
+            Text("第 \(step.rawValue + 1) 步 / 共 \(stepCount) 步")
                 .font(.themeCaption)
                 .foregroundStyle(Color.themeSecondaryText)
         }
         .padding(.top, 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("第 \(step + 1) 步，共 \(stepCount) 步")
+        .accessibilityLabel("第 \(step.rawValue + 1) 步，共 \(stepCount) 步")
     }
 
     // MARK: - Step 0: 欢迎
@@ -121,7 +121,7 @@ struct OnboardingFlow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button(action: { step = Step.healthAuthorization.rawValue }) {
+            Button(action: { step = .healthAuthorization }) {
                 Text("开始")
             }
             .buttonStyle(PrimaryActionStyle())
@@ -159,7 +159,7 @@ struct OnboardingFlow: View {
                 Task {
                     await onRequestHealthAuthorization()
                     isRequestingAuthorization = false
-                    step = Step.routeSelection.rawValue
+                    step = .routeSelection
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -176,7 +176,7 @@ struct OnboardingFlow: View {
             .disabled(isRequestingAuthorization)
             .padding(.horizontal, 40)
 
-            Button(action: { step = Step.routeSelection.rawValue }) {
+            Button(action: { step = .routeSelection }) {
                 Text("暂不授权，先看看")
                     .font(.themeBody)
                     // Button 标签里的 .secondary 会解析成半透明强调色（发蓝），必须显式指定次要文字色。
@@ -234,7 +234,7 @@ struct OnboardingFlow: View {
                 .padding(.bottom, 8)
             }
 
-            Button(action: { step = Step.companionSelection.rawValue }) {
+            Button(action: { step = .companionSelection }) {
                 Text("下一步")
             }
             .buttonStyle(PrimaryActionStyle())
@@ -244,7 +244,7 @@ struct OnboardingFlow: View {
             // 允许跳过：与首页"还没有选择线路"的空状态形成可解释的路径。
             Button(action: {
                 selectedRoute = nil
-                step = Step.companionSelection.rawValue
+                step = .companionSelection
             }) {
                 Text("暂时跳过，稍后在线路页选择")
                     .font(.themeBody)
@@ -280,7 +280,7 @@ struct OnboardingFlow: View {
             // 而不是选完伙伴就消失、把用户直接丢到首页。
             Button(action: {
                 selectedCompanion = nil
-                withAnimation(.easeInOut(duration: 0.2)) { step = Step.ready.rawValue }
+                withAnimation(.easeInOut(duration: 0.2)) { step = .ready }
             }) {
                 Text("暂不选择，直接开始")
                     .font(.themeBody)
@@ -295,7 +295,7 @@ struct OnboardingFlow: View {
                 onSelect: { companion in
                     showCompanionPicker = false
                     selectedCompanion = companion
-                    withAnimation(.easeInOut(duration: 0.2)) { step = Step.ready.rawValue }
+                    withAnimation(.easeInOut(duration: 0.2)) { step = .ready }
                 },
                 onCancel: { showCompanionPicker = false }
             )
@@ -481,7 +481,7 @@ struct OnboardingFlow: View {
             // 跳过选线路的用户在这里还能补选，而不是只能回首页面对空状态。
             if selectedRoute == nil {
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) { step = Step.routeSelection.rawValue }
+                    withAnimation(.easeInOut(duration: 0.2)) { step = .routeSelection }
                 }) {
                     Text("先去选一条线路")
                         .font(.themeBody)

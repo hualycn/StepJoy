@@ -139,6 +139,11 @@ final class JourneySyncTests: XCTestCase {
         await first.syncFromHealth()
         first.stopObserving()
         let cold = AppContainer(modelContext: db.mainContext, health: health).makeCoordinator()
+        var writes: [Double] = []
+        cold.publishWidget = { input, _ in
+            XCTAssertEqual(health.deliveriesFinished, writes.count)
+            writes.append(input.userDistance)
+        }
         cold.startObserving()
         health.add(steps: 500, distance: 350)
         await health.simulateHealthDataChange().value
@@ -148,6 +153,7 @@ final class JourneySyncTests: XCTestCase {
         await health.simulateHealthDataChange().value
         XCTAssertEqual(cold.widgetSnapshotInput().userDistance, 1100)
         XCTAssertEqual(health.deliveriesFinished, 2)
+        XCTAssertEqual(writes, [1050, 1100])
     }
 
     func testSwitchWaitsForPendingSync() async throws {
@@ -160,12 +166,13 @@ final class JourneySyncTests: XCTestCase {
             await withCheckedContinuation { resumeRead = $0 }
         }
         let sync = Task { await coordinator.syncFromHealth() }
-        while resumeRead == nil { await Task.yield() }
+        for _ in 0..<1000 where resumeRead == nil { await Task.yield() }
+        guard let resumeRead else { return XCTFail("健康读取没有开始") }
         let selection = Task { await coordinator.switchRoute(to: routes[1]) }
         await Task.yield()
         XCTAssertEqual(coordinator.currentRoute?.id, routes[0].id)
         health.beforeRead = nil
-        resumeRead?.resume()
+        resumeRead.resume()
         await sync.value
         await selection.value
         XCTAssertEqual(coordinator.currentRoute?.id, routes[1].id)
@@ -185,5 +192,34 @@ final class JourneySyncTests: XCTestCase {
         await coordinator.syncFromHealth()
         XCTAssertFalse(coordinator.viewModel.needsHealthGuidance)
         XCTAssertEqual(coordinator.viewModel.activity.todayDistance, 50)
+    }
+
+    func testOnboardingPublishesOnlyAfterSelectionAndPartnerAreSaved() async throws {
+        let (db, _, coordinator) = try makeFixture()
+        let route = coordinator.viewModel.journey.routes[0]
+        let fox = Companion(name: "阿步", type: .fox, personality: .energetic, mode: .fixed, dailySteps: 6000)
+        var writes = 0
+        coordinator.publishWidget = { input, force in
+            XCTAssertTrue(force)
+            XCTAssertEqual(input.route?.id, route.id)
+            XCTAssertEqual(input.companion?.id, fox.id)
+            XCTAssertFalse(db.mainContext.hasChanges)
+            writes += 1
+        }
+        await coordinator.completeOnboarding(route: route, companion: fox)
+        XCTAssertEqual(writes, 1)
+        XCTAssertTrue(coordinator.viewModel.hasCompletedOnboarding)
+    }
+
+    func testFailedRouteChangeKeepsOpenSelection() async throws {
+        let (db, _, coordinator) = try makeFixture()
+        let routes = coordinator.viewModel.journey.routes
+        await coordinator.switchRoute(to: routes[0])
+        let store = SwiftDataProgressStore(context: db.mainContext) { throw CocoaError(.fileWriteOutOfSpace) }
+        XCTAssertThrowsError(try store.select(routes[1], at: .now, reset: false))
+        XCTAssertEqual(try store.loadState().currentRoute?.id, routes[0].id)
+        let periods = try store.selections()
+        XCTAssertEqual(periods.count, 1)
+        XCTAssertNil(periods.first?.end)
     }
 }

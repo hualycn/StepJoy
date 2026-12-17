@@ -2,9 +2,9 @@
 //  MockRouteProvider.swift
 //  StepJoy
 //
-//  职责：返回预构造线路列表，供预览/测试（RouteProviding 的 Mock 实现）。
+//  职责：返回预构造线路列表，供测试（RouteProviding 的 Mock 实现）。
 //  依赖：Route、RouteNode、RouteSegment。
-//  被谁使用：AppContainer.makePreviewViewModel、单元测试。
+//  被谁使用：MainViewModelTests。
 //
 
 import Foundation
@@ -21,7 +21,7 @@ struct MockRouteProvider: RouteProviding {
                 totalDistance: 60000,
                 difficulty: .moderate,
                 nodes: [
-                    // 模拟坐标（非真实地标），仅供预览/测试地图展示。
+                    // 模拟坐标（非真实地标），仅供测试地图展示。
                     ("湖畔码头", "🚣", "旅程起点，湖水清澈见底，小船随波轻摇", 0, 30.600, 114.300),
                     ("樱花亭", "🌸", "春日限定的粉色长廊，花瓣随风飘落", 12000, 30.615, 114.335),
                     ("白鹭洲", "🦢", "白鹭群栖的小洲，观鸟胜地", 28000, 30.585, 114.370),

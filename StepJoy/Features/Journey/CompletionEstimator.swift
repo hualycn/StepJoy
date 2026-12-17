@@ -12,7 +12,7 @@ import Foundation
 
 /// 预计完成天数的计算口径：剩余距离 ÷ 近 7 天日均距离，向上取整到整天。
 ///
-/// 日均距离必须与首页「日均」同源（`MainViewModel.recentAvgDailyDistance`：
+/// 日均距离必须与首页「日均」同源（`DailyActivityService.recentAvgDailyDistance`：
 /// 7 个自然日合计 ÷ 7，分母恒为 7），否则两个页面会给出互相矛盾的数字。
 enum CompletionEstimator {
     /// 剩余距离 ≤ 0：线路已走完。
@@ -67,7 +67,7 @@ enum CompletionEstimator {
     /// 取每日距离基准：近 7 天日均 > 昨日步数折算 > 6,000 步兜底。
     ///
     /// 三个来源的量纲都是「米/天」：`averageDailyDistance` 直接来自
-    /// `MainViewModel.recentAvgDailyDistance`；步数用 `CompanionProgressCalculator.metersPerStep`
+    /// `DailyActivityService.recentAvgDailyDistance`；步数用 `CompanionProgressCalculator.metersPerStep`
     /// 折算（伙伴推进用的是同一个每步米数，避免两处口径漂移）。
     static func dailyDistanceBasis(
         averageDailyDistance: Double,

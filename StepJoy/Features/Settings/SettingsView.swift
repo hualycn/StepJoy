@@ -2,7 +2,7 @@
 //  SettingsView.swift
 //  StepJoy
 //
-//  职责：设置页（每日目标 / 通知 / 数据与隐私 / 关于），全屏展示。
+//  职责：设置页（每日目标、外观、提醒、重置和应用信息）。
 //       通知开关用 @AppStorage 持久化，切换时联动 NotificationScheduler。
 //  依赖：AppState、NotificationScheduler。
 //  被谁使用：RootTabView、SideMenuListView。
@@ -13,8 +13,6 @@ import UserNotifications
 
 struct SettingsView: View {
     let dailyStepGoal: Int
-    /// 今日步数：用于「当天步数太少提醒」开关切换时重排/撤销今天的提醒。
-    /// 昨天步数：判断用户是否活跃（久未运动提醒只在"看起来不活跃"时排期）。
     /// 当前选中线路名（nil 表示尚未选线）：用于「重置当前线路进度」。
     let currentRouteName: String?
     let onRemindersChange: () -> Void
@@ -31,8 +29,6 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearanceRawValue = AppAppearance.defaultValue
     /// 系统通知权限被拒时，界面上的开关会"看起来开着但不生效"，需要显式告知用户。
     @State private var notificationPermissionDenied = false
-
-    // 通知开关（@AppStorage 持久化）
 
     private let goalOptions = [3000, 5000, 6000, 8000, 10000, 15000]
 

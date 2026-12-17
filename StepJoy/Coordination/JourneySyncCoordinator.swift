@@ -17,7 +17,6 @@ final class JourneySyncCoordinator {
     private let queue = SyncQueue()
     private var pendingDelivery: Task<Void, Never>?
     private var observing = false
-    var lastReconciledSteps = -1
 
     init(viewModel: MainViewModel, health: HealthDataProvider,
          companionService: CompanionProgressService, modelContext: ModelContext) {

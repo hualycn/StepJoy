@@ -7,7 +7,7 @@ import SwiftData
 
 struct SeedDataImporter {
     static func seedIfNeeded(context: ModelContext) throws {
-        let version = "\(SeedData.version)-\(SeedData.contentFingerprint)"
+        let version = SeedData.contentFingerprint
         let metadata = try context.fetch(FetchDescriptor<SeedMetadata>()).first
         let count = try context.fetchCount(FetchDescriptor<Route>())
         guard count != SeedData.routes.count || metadata?.version != version else { return }
@@ -43,7 +43,6 @@ struct SeedDataImporter {
                 route.emoji = def.emoji
                 route.totalDistance = def.totalDistance
                 route.difficulty = def.difficulty
-                // 章节归属也随内容版本补齐：老用户升级后线路库才能把章节聚合到父线路下。
                 route.seriesName = def.chapterInfo?.parentName ?? ""
                 route.chapterIndex = def.chapterInfo?.index ?? 0
                 route.chapterCount = def.chapterInfo?.count ?? 0

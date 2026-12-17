@@ -3,7 +3,6 @@
 //  StepJoy
 //
 //  职责：菜单列表页（sheet 展示），包含功能说明 / 关于 / 设置入口。
-//       数据与隐私统一收在设置里，避免同一内容出现三条入口。
 //  依赖：SideMenuSheet、Theme。
 //  被谁使用：RootTabView。
 //

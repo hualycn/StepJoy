@@ -15,7 +15,7 @@ import SwiftData
 
 /// 组件快照生产器。
 enum WidgetSnapshotBuilder {
-    /// 生产快照所需的全部输入（由 RootTabView 从 MainViewModel 与 SwiftData 取出）。
+    /// 生产快照所需的全部输入（由 JourneySyncCoordinator 汇总）。
     struct Input {
         var now: Date = .now
         var healthReadAt: Date?
@@ -26,12 +26,7 @@ enum WidgetSnapshotBuilder {
         var todayDistance: Double = 0
         var todayCalories: Double = 0
         var todayActiveMinutes: Int = 0
-        /// 「今日」这几个值是不是**今天**读到过的（来自 MainViewModel.hasFreshTodayData）。
-        ///
-        /// 为什么快照也要看这个标记：`todaySteps` 等值是内存态，跨天后只有"当日读取成功"才会被覆盖。
-        /// 在 00:00 到当天第一次成功读取之间，它们还是昨天的数字；组件按 `dayStart` 判断跨天只能兜住
-        /// "条目日期和快照日期不同"的情况，一旦快照是跨天后才写的，昨天的数字就会被当成今天写进组件
-        /// （组件随即以"今天日期 + 昨天步数"渲染）。这里跟随界面口径：没读到就不给数字。
+        /// 由 DailyActivityService.hasFreshTodayData 区分已读到的零步和未知值。
         var isTodayDataFresh: Bool = true
         /// 当前选中线路；未选择时为 nil。
         var route: Route?
@@ -54,7 +49,7 @@ enum WidgetSnapshotBuilder {
         /// 走过（有进度）的线路 → 最近一次更新时间。
         ///
         /// 为什么显式传入、而不是读 `route.progress`：App 侧统一用「一次取回全部进度建索引」
-        /// 的方式取数（见 MainViewModel.buildSummaries），不依赖 SwiftData 的反向关系；
+        /// 的方式取数（见 RouteProgressService.buildSummaries），不依赖 SwiftData 的反向关系；
         /// 这里沿用同一套取数方式，传进来的是纯数据，既稳也可测。
         var walkedRouteUpdatedAt: [UUID: Date] = [:]
         var calendar: Calendar = .current

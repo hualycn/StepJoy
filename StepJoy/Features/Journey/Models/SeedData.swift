@@ -9,11 +9,6 @@
 
 import Foundation
 
-/// 线路难度定义：easy（轻松）/ moderate（适中）/ hard（挑战）。
-/// 复用 Route.swift 的 RouteDifficulty，保证 SeedData 与数据模型使用同一难度定义，
-/// 避免引入语义重复的独立枚举。
-typealias Difficulty = RouteDifficulty
-
 struct SeedNodeDefinition {
     let name: String
     let emoji: String
@@ -56,19 +51,11 @@ struct SeedRouteDefinition {
 }
 
 enum SeedData {
-    /// 内置内容版本：每次修改内置线路内容（新增线路 / 切分章节 / 修正里程或坐标）都要 +1。
-    /// SeedDataImporter 会据此对老用户做增量同步；不升版本的话修正只对新安装生效。
-    static let version = 10
-
     /// 线路库 = 21 条基础线路 + 17 条长线路章节。
     /// 章节由基础线路按节点区间派生（见 chapterRoutes），坐标与父线路完全共用。
     static let routes: [SeedRouteDefinition] = baseRoutes + chapterRoutes
 
-    /// 内置内容的稳定指纹：用于兜住"改了内容却忘记把 version +1"。
-    ///
-    /// 为什么需要它：`version` 靠人工维护，漏写一次，老用户就永远拿不到这次内容修正，
-    /// 而且没有任何报错（修正只对新安装生效）。指纹由内容本身算出，
-    /// 用 FNV-1a（跨进程稳定；不能用 Swift 的 `hashValue`，它每个进程都会变）。
+    /// 使用稳定的 FNV-1a 指纹判断内置内容是否变化。
     static var contentFingerprint: String {
         var hash: UInt64 = 14_695_981_039_346_656_037
         func mix(_ text: String) {

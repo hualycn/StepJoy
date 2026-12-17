@@ -20,7 +20,6 @@ import Foundation
 /// 一份完整的组件数据快照。
 struct WidgetSnapshot: Codable, Equatable {
     /// 当前快照结构版本。字段增删改后必须自增，旧版本快照会被丢弃。
-    ///
     static let currentVersion = 3
 
     var version: Int
@@ -32,7 +31,7 @@ struct WidgetSnapshot: Codable, Equatable {
     var isAuthorized: Bool
     /// 「今日」数据所属的自然日 00:00（本地时区）。
     var dayStart: Date
-    /// 「今日」这几个数字是不是**今天读到过**的（App 侧口径见 `MainViewModel.hasFreshTodayData`）。
+    /// 「今日」这几个数字是不是**今天读到过**的（App 侧口径见 `DailyActivityService.hasFreshTodayData`）。
     ///
     /// 为什么组件需要这一位：App 在"今天还没读到健康数据"时会把 `today` 写成 0，
     /// 但这个 0 的含义是"还不知道"，不是"今天走了 0 步"。没有这一位，组件只能把未知
