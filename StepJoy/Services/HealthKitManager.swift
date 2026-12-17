@@ -10,15 +10,22 @@
 //  监听说明：
 //  - 使用 HKObserverQuery 长驻查询，App 在前台（或从挂起恢复到前台）期间，
 //    系统健康库中的步数/距离一旦变化即回调，进而触发增量同步。
-//  - 当前未开启后台投递（enableBackgroundDelivery）。如需在 App 完全挂起时也被唤醒，
-//    需在 Info.plist 的 UIBackgroundModes 中加入 "healthkit"，并显式调用
-//    enableBackgroundDelivery(for:frequency:)，此处暂不启用。
+//  - 后台投递：App 挂起后想被健康库唤醒，必须满足两件事——
+//    ① entitlements 含 `com.apple.developer.healthkit.background-delivery`（iOS 15 起强制）；
+//    ② 调用 enableBackgroundDelivery(for:frequency:)。
+//    **不要**用 Info.plist 的 UIBackgroundModes："healthkit" 已不是合法取值，
+//    上传 App Store 会报 Invalid Info.plist value。
+//    步数这类数据系统强制最多每小时唤醒一次（HKUpdateFrequency.hourly 是下限），
+//    所以组件/数据在后台的更新上限就是"约每小时一次"。
 //  - 增量同步使用 HKAnchoredObjectQuery + 持久化锚点（AppState.stepAnchor/distanceAnchor）：
 //    锚点只返回「自上次同步以来新增」的样本，保证频繁同步也不会重复计步。
 //
 
 import Foundation
 import HealthKit
+import OSLog
+
+private let logger = Logger(subsystem: "cn.hualy.app.StepJoy", category: "healthkit")
 
 final class HealthKitManager: HealthDataProvider {
     private let store: HKHealthStore
@@ -145,10 +152,23 @@ final class HealthKitManager: HealthDataProvider {
                 // 后台投递：App 挂起或被系统回收后，健康库一有新的步数/距离样本就唤醒 App，
                 // 走 MainViewModel 的监听回调 → 同步 → 收尾链路（线路进度、伙伴差距、组件快照）。
                 //
-                // 频率 `.immediate` 只是"申请"：系统会按自己的策略节流（步数通常达不到实时），
+                // 频率 `.immediate` 只是"申请"：步数这类数据系统强制最多每小时一次
+                // （HKHealthStore.h：stepCount 的最小频率是 HKUpdateFrequencyHourly），
                 // 但不会丢数据——漏掉的样本由增量锚点查询在下次同步时补计。
-                // 需要 Info.plist 的 UIBackgroundModes 含 healthkit，否则这里会失败（忽略错误即可）。
-                self.store.enableBackgroundDelivery(for: quantityType, frequency: .immediate) { _, _ in }
+                //
+                // 前置条件是 entitlements 里的 `com.apple.developer.healthkit.background-delivery`：
+                // 缺了它本调用会直接失败，App 在后台永远不被唤醒（桌面组件只能靠用户打开 App 更新）。
+                // 之前这里忽略了错误，导致"以为开了后台投递、其实一次都没生效"，因此必须把失败记下来。
+                self.store.enableBackgroundDelivery(for: quantityType, frequency: .immediate) { success, error in
+                    guard !success else { return }
+                    logger.error(
+                        """
+                        后台投递注册失败（\(quantityType.identifier, privacy: .public)）：\
+                        \(error?.localizedDescription ?? "unknown", privacy: .public)。
+                        请确认 entitlements 含 com.apple.developer.healthkit.background-delivery（iOS 15 起必需）。
+                        """
+                    )
+                }
 
                 let query = HKObserverQuery(
                     sampleType: quantityType,

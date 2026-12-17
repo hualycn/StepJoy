@@ -181,6 +181,7 @@ final class WidgetSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snapshot.today.remainingSteps, 6000)
         XCTAssertFalse(snapshot.today.isGoalReached)
         XCTAssertEqual(snapshot.dayStart, calendar.startOfDay(for: now))
+        XCTAssertTrue(snapshot.isTodayDataFresh, "读到了今天的数据：组件可以照实显示")
     }
 
     /// 回归：跨天后还没读到今天的数据时，快照不能把昨天的步数挂在今天名下。
@@ -206,6 +207,7 @@ final class WidgetSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snapshot.today.distanceM, 0, accuracy: 0.001)
         XCTAssertEqual(snapshot.today.kcal, 0, accuracy: 0.001)
         XCTAssertEqual(snapshot.today.activeMinutes, 0)
+        XCTAssertFalse(snapshot.isTodayDataFresh, "同时要告诉组件这个 0 是占位，别显示成「今天 0 步」")
         // 目标与日期照常带上：组件仍要显示新一天的目标环。
         XCTAssertEqual(snapshot.today.goal, 6000)
         XCTAssertEqual(snapshot.dayStart, calendar.startOfDay(for: now))

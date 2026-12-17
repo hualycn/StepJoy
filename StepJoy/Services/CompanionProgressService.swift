@@ -363,8 +363,9 @@ struct CompanionProgressService {
 
     /// 手动调整伙伴在线路上的位置（CompanionPositionSheet 确认回调）。
     ///
-    /// 口径：先结算（把该结算的运动量落进位置），再**只写 position**——今日数据保持不变；
-    /// 只有"从终点拉回中间"例外：今日量归零、今日段从拉回那一刻重算。
+    /// 口径：先结算（把该结算的运动量落进位置），再**只写 position**——今日数据保持不变。
+    /// 从终点拉回中途时同样不清零今日量：只把今日段起点重定到当下（停在终点的那段不算走路），
+    /// 已经计入的今日量沉淀为 prior，之后按同一条速度继续推进，直到当天目标用完。
     /// 手动调整不产生任何事件：超越基准置 nil 静默重建；节点基准单调不回退（不补发也不撤销日记）。
     /// - Parameter displayDistance: 界面上看到的伙伴位置（米）。
     func updatePosition(
@@ -389,11 +390,12 @@ struct CompanionProgressService {
         progress.totalSteps = steps(for: clamped)
 
         if wasAtEnd, clamped < route.totalDistance {
-            // 从终点拉回中间：今日从拉回那一刻从零重算。
-            progress.todayMovement = 0
-            progress.todayMovementPrior = 0
+            // 从终点拉回中途：伙伴恢复行走，但"已经走过的今日量"不清零——
+            // 清零会让伙伴页的「伙伴今日 · 步数」凭空归 0（用户看到的是"刚拉回来步数就没了"）。
+            // 只把今日段起点重定到当下：停在终点的那段时间不算走路，
+            // 之后从当前进度按同一条速度（目标 ÷ 6:00–22:00）继续推进。
+            progress.todayMovementPrior = progress.todayMovement ?? 0
             progress.daySegmentStart = activeSegmentStart(for: now)
-            progress.todayTargetResolved = false
         }
 
         // 手动调整位置不产生任何事件：超越基准静默重建，节点基准单调不回退。

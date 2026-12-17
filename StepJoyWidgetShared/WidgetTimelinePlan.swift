@@ -6,9 +6,10 @@
 //  依赖：Foundation、WidgetSnapshot。
 //  被谁使用：组件 TimelineProvider、单元测试。
 //
-//  为什么不用"每次按最小间隔请求刷新"：WidgetKit 每天的刷新额度有限（约 40–70 次），
-//  步数这类数据靠主 App 同步后主动 reload，时间线只负责兜住两个时间点：
-//  晚间的文案切换与跨天的归零。
+//  刷新策略：步数这类数据靠主 App 同步后主动 reload，但 WidgetKit 的每日额度（约 40–70 次）
+//  会把超出部分安静地丢掉——一次被丢就要等到次日 00:05，用户看到的是"走了好多步、组件还是老数字"。
+//  所以时间线自己也要按节奏回来重读快照当兜底：白天（6:00–22:00）每 30 分钟一次，
+//  凌晨排到当天 6:00，晚间排到次日 00:05。这样任何一次主动刷新被丢，组件最多滞后一个兜底间隔。
 //
 
 import Foundation
@@ -27,6 +28,10 @@ struct WidgetTimelineEntryPlan: Equatable {
 enum WidgetTimelinePlan {
     /// 晚间文案切换时间（22:00）。
     static let eveningHour = 22
+    /// 白天兜底刷新的时段与间隔（6:00–22:00 每 30 分钟）。
+    static let fallbackStartHour = 6
+    static let fallbackEndHour = 22
+    static let fallbackInterval: TimeInterval = 30 * 60
 
     /// 生成时间线条目：当前 →（若今天 22:00 还没到）今天 22:00 → 次日 00:00。
     ///
@@ -49,12 +54,29 @@ enum WidgetTimelinePlan {
         return plans
     }
 
-    /// 下一次系统兜底刷新时间：次日 00:05（避开整点的系统繁忙时段）。
+    /// 下一次让系统回来重读快照的时间（组件只读快照，这是它唯一的自愈手段）。
+    ///
+    /// 为什么不能只靠主 App 的主动刷新：WidgetKit 每天的刷新额度有限，超出额度的 reload 请求会被丢掉，
+    /// 而组件自己没有别的机会再读一次快照（时间线条目里的数据是生成时间线那一刻的快照，不会变）。
+    /// 因此按"主 App 主动刷新 + 时间线兜底"两条腿走路：
+    /// - 白天（6:00–22:00）：距现在 30 分钟后再读一次；
+    /// - 晚间（≥22:00）：排到次日 00:05 的归零刷新（避开整点的系统繁忙时段）；
+    /// - 凌晨（<6:00）：排到当天 6:00，白天开始时立刻对齐一次。
+    ///
+    /// 返回的是"最早可以刷新"的时间，系统可能再按自己的额度推迟。
     static func nextRefresh(after date: Date, calendar: Calendar = .current) -> Date {
         guard let midnight = nextMidnight(after: date, calendar: calendar) else {
-            return date.addingTimeInterval(3600)
+            return date.addingTimeInterval(fallbackInterval)
         }
-        return midnight.addingTimeInterval(5 * 60)
+        let midnightRefresh = midnight.addingTimeInterval(5 * 60)
+        let startOfDay = calendar.startOfDay(for: date)
+        let fallbackStart = calendar.date(byAdding: .hour, value: fallbackStartHour, to: startOfDay) ?? startOfDay
+        let fallbackEnd = calendar.date(byAdding: .hour, value: fallbackEndHour, to: startOfDay) ?? midnight
+
+        if date < fallbackStart { return min(fallbackStart, midnightRefresh) }
+        if date >= fallbackEnd { return midnightRefresh }
+        // 白天：30 分钟后再来一次，但不越过 22:00（22:00 之后交给晚间/次日归零那次）。
+        return min(date.addingTimeInterval(fallbackInterval), fallbackEnd)
     }
 
     /// 次日 00:00。

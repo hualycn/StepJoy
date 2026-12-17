@@ -117,6 +117,10 @@ struct WidgetDualRail: View {
 // MARK: - 标题与脚注
 
 /// 组件顶部的标题行：左侧标题、右侧可选信息（同步时间 / emoji）。
+///
+/// 右侧这一格宽度有限（小尺寸内部只有约 126pt，标题就占掉约 48pt），因此：
+/// - 调用方必须用 `WidgetFormat.lastSyncShortText` 这类**长度可控**的短文案，不要塞整句话；
+/// - 这里再留一层兜底 `minimumScaleFactor`，遇到 12 小时制等更长的地域写法时缩小而不是截断。
 struct WidgetHeader: View {
     let title: String
     var trailing: String? = nil
@@ -133,23 +137,8 @@ struct WidgetHeader: View {
                     .font(.system(size: WidgetFont.caption))
                     .foregroundStyle(WidgetTheme.inkFaint)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-        }
-    }
-}
-
-/// 快照陈旧提示：超过 24 小时没更新时，在角落标一句实话，
-/// 而不是让用户以为组件显示的是实时数据。
-struct WidgetStaleNote: View {
-    let snapshot: WidgetSnapshot
-    let now: Date
-
-    var body: some View {
-        if snapshot.isStale(at: now) {
-            Text("上次同步 \(WidgetFormat.syncText(snapshot.generatedAt, now: now))")
-                .font(.system(size: WidgetFont.caption))
-                .foregroundStyle(WidgetTheme.inkFaint)
-                .lineLimit(1)
         }
     }
 }
@@ -230,17 +219,42 @@ struct WidgetNoCompanionView: View {
 // MARK: - 格式化
 
 /// 组件内的展示格式（时间文案；数值格式化统一用 Formatters，保证与 App 口径一致）。
+///
+/// 时间文案分两档，长度都是**可控的**（组件头部/底部各只有一行，超宽会被截断）：
+/// - `lastSyncShortText`：头部那一格专用，最长 "昨天 22:30"（约 51pt @10pt）；
+/// - `lastSyncText`：正文里的完整说法，最长 "上次同步 昨天 22:30"（约 104pt @11pt）。
 enum WidgetFormat {
-    /// 同步时间：「今天 20:14」/「昨天 20:14」/「9月25日 20:14」。
-    static func syncText(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
-        let time = date.formatted(.dateTime.hour().minute())
-        if calendar.isDate(date, inSameDayAs: now) { return "今天 \(time)" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) {
-            return "昨天 \(time)"
+    /// 头部/角落用的极短同步标记。
+    ///
+    /// 今天 = "20:14"、昨天 = "昨天 22:30"、更早 = "9月27日"（不再带时刻：
+    /// 小尺寸头部只剩约 70pt 给这一格，"9月27日 22:30" 在 12 小时制地域会写到 90pt 以上，会把标题挤掉）。
+    static func lastSyncShortText(
+        _ date: Date,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return clockText(date, calendar: calendar) }
+        if isYesterday(date, now: now, calendar: calendar) {
+            return "昨天 \(clockText(date, calendar: calendar))"
         }
-        let day = date.formatted(.dateTime.month().day())
-        return "\(day) \(time)"
+        return date.formatted(monthDayStyle(calendar: calendar, locale: locale))
+    }
+
+    /// 正文里的完整说法（"上次同步 …"）：小尺寸底部一行、中尺寸指标行、锁屏矩形第二行用它。
+    ///
+    /// 今天 = "上次同步 今天 20:14"（App 今天同步过、但当时还没读到今天的健康数据）、
+    /// 昨天 = "上次同步 昨天 22:30"、更早 = "上次同步 9月27日"。
+    static func lastSyncText(
+        _ date: Date,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "上次同步 今天 \(clockText(date, calendar: calendar))"
+        }
+        return "上次同步 \(lastSyncShortText(date, now: now, calendar: calendar, locale: locale))"
     }
 
     /// 星期标签（近 7 天柱状图）。
@@ -249,5 +263,40 @@ enum WidgetFormat {
         let index = calendar.component(.weekday, from: date) - 1
         guard labels.indices.contains(index) else { return "" }
         return labels[index]
+    }
+
+    // MARK: - 私有
+
+    /// 固定 24 小时制 "22:30"（宽度恒为 5 个字符）。
+    ///
+    /// 为什么不用 `date.formatted(.dateTime.hour().minute())`：
+    /// 12 小时制的地域会写成 "晚上10:30" / "10:30 PM"，组件头部那一格放不下；
+    /// 而用 `amPM: .omitted` 省略后又会退化成 "10:30"，把 22:30 说成 10:30（歧义）。
+    /// 组件里的时间戳只需要"什么时候同步的"，固定 24 小时制最稳、也最短。
+    private static func clockText(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
+    /// "9月27日" / "Sep 27"（跟随地域，宽度都在 40pt @10pt 上下）。
+    private static func monthDayStyle(calendar: Calendar, locale: Locale) -> Date.FormatStyle {
+        Date.FormatStyle(
+            date: .omitted,
+            time: .omitted,
+            locale: locale,
+            calendar: calendar,
+            timeZone: calendar.timeZone
+        )
+        .month()
+        .day()
+    }
+
+    private static func isYesterday(_ date: Date, now: Date, calendar: Calendar) -> Bool {
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else { return false }
+        return calendar.isDate(date, inSameDayAs: yesterday)
     }
 }

@@ -27,9 +27,18 @@ struct TodayStepsSmallView: View {
         }
     }
 
+    /// 今天的数据可不可信。false 时（跨天刚归零，或今天还没读到健康数据）不能显示 0——
+    /// 那个 0 是占位，会被读成"今天确实一步没走"。
+    private var hasTodayData: Bool { snapshot.hasTodayData(for: now) }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WidgetHeader(title: "今日步数", trailing: WidgetFormat.syncText(snapshot.generatedAt, now: now).replacingOccurrences(of: "今天 ", with: ""))
+            // 头部只放长度可控的短标记（今天"20:14" / 昨天"昨天 22:30" / 更早"9月27日"），
+            // 完整说法「上次同步 …」放在底部那一行，避免把标题挤掉。
+            WidgetHeader(
+                title: "今日步数",
+                trailing: WidgetFormat.lastSyncShortText(snapshot.generatedAt, now: now)
+            )
             Spacer(minLength: 2)
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -48,13 +57,13 @@ struct TodayStepsSmallView: View {
 
     private var stepsRing: some View {
         WidgetStepsRing(
-            progress: snapshot.today.progress,
-            tint: snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent,
+            progress: hasTodayData ? snapshot.today.progress : 0,
+            tint: hasTodayData && snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent,
             size: 84,
             lineWidth: 9
         ) {
             VStack(spacing: 0) {
-                Text(Formatters.steps(snapshot.today.steps))
+                Text(hasTodayData ? Formatters.steps(snapshot.today.steps) : "—")
                     .font(.system(size: 18, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(WidgetTheme.ink)
@@ -68,6 +77,8 @@ struct TodayStepsSmallView: View {
     }
 
     private var footText: String {
+        // 还没同步今天的数据：这一行就说清楚"什么时候同步过"，而不是催用户走（见 docs 第八章）。
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
         if snapshot.today.isGoalReached { return "已达标 🎉" }
         if snapshot.today.steps == 0 { return "今天也走一走吧" }
         if context.isEvening { return "今天走到这里，很好" }
@@ -75,7 +86,8 @@ struct TodayStepsSmallView: View {
     }
 
     private var footColor: Color {
-        snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.inkSoft
+        guard hasTodayData else { return WidgetTheme.inkFaint }
+        return snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.inkSoft
     }
 }
 
@@ -94,19 +106,24 @@ struct TodayStepsMediumView: View {
         }
     }
 
+    /// 今天的数据可不可信（口径见 `TodayStepsSmallView.hasTodayData`）。
+    private var hasTodayData: Bool { snapshot.hasTodayData(for: now) }
+
+    private var isGoalReached: Bool { hasTodayData && snapshot.today.isGoalReached }
+
     private var content: some View {
         HStack(spacing: 16) {
             WidgetStepsRing(
-                progress: snapshot.today.progress,
-                tint: snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent,
+                progress: hasTodayData ? snapshot.today.progress : 0,
+                tint: isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent,
                 size: 96,
                 lineWidth: 10
             ) {
                 VStack(spacing: 0) {
-                    Text("\(snapshot.today.percentText)%")
+                    Text(hasTodayData ? "\(snapshot.today.percentText)%" : "—")
                         .font(.system(size: 20, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.ink)
+                        .foregroundStyle(isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text("达成率")
@@ -116,10 +133,13 @@ struct TodayStepsMediumView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                WidgetHeader(title: "今日步数 · 目标 \(Formatters.steps(snapshot.today.goal))", trailing: syncTimeText)
+                WidgetHeader(
+                    title: "今日步数 · 目标 \(Formatters.steps(snapshot.today.goal))",
+                    trailing: WidgetFormat.lastSyncShortText(snapshot.generatedAt, now: now)
+                )
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Formatters.steps(snapshot.today.steps))
+                    Text(hasTodayData ? Formatters.steps(snapshot.today.steps) : "—")
                         .font(.system(size: 28, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(WidgetTheme.ink)
@@ -131,14 +151,14 @@ struct TodayStepsMediumView: View {
                     Spacer(minLength: 4)
                     Text(statusText)
                         .font(.system(size: WidgetFont.body, weight: .bold))
-                        .foregroundStyle(snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.inkSoft)
+                        .foregroundStyle(isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.inkSoft)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
 
                 WidgetProgressBar(
-                    fraction: snapshot.today.progress,
-                    tint: snapshot.today.isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent
+                    fraction: hasTodayData ? snapshot.today.progress : 0,
+                    tint: isGoalReached ? WidgetTheme.leadGreen : WidgetTheme.accent
                 )
 
                 Text(metricsText)
@@ -157,23 +177,23 @@ struct TodayStepsMediumView: View {
         }
     }
 
-    private var syncTimeText: String {
-        WidgetFormat.syncText(snapshot.generatedAt, now: now).replacingOccurrences(of: "今天 ", with: "")
-    }
-
     private var statusText: String {
+        guard hasTodayData else { return "还没同步" }
         if snapshot.today.isGoalReached { return "已达标 🎉" }
         if snapshot.today.steps == 0 { return "走一走吧" }
         if context.isEvening { return "今天走到这里" }
         return "还差 \(Formatters.steps(snapshot.today.remainingSteps))"
     }
 
+    /// 没同步到今天的步数时，指标行改成"上次同步 …"：距离/消耗都是按步数估的，没有步数就没有它们。
     private var metricsText: String {
-        "\(Formatters.kilometers(snapshot.today.distanceM)) km · \(Int(snapshot.today.kcal.rounded())) kcal · \(snapshot.today.activeMinutes) 分钟"
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
+        return "\(Formatters.kilometers(snapshot.today.distanceM)) km · \(Int(snapshot.today.kcal.rounded())) kcal · \(snapshot.today.activeMinutes) 分钟"
     }
 
     /// 跑步机 / 室内走动没有「步行+跑步距离」记录：就地说清楚，避免用户以为线路坏了。
     private var noteText: String {
+        guard hasTodayData else { return "打开步里同步今天的步数" }
         if snapshot.today.steps > 0, snapshot.today.distanceM < 1 {
             return "今天的步数没有对应的步行距离，线路暂时不会前进"
         }
@@ -187,6 +207,7 @@ struct TodayStepsMediumView: View {
 struct TodayStepsAccessoryCircularView: View {
     let snapshot: WidgetSnapshot
     let context: WidgetRenderContext
+    let now: Date
 
     var body: some View {
         if !snapshot.isAuthorized {
@@ -197,7 +218,7 @@ struct TodayStepsAccessoryCircularView: View {
                 Circle()
                     .stroke(.secondary.opacity(0.35), lineWidth: 4)
                 Circle()
-                    .trim(from: 0, to: snapshot.today.progress)
+                    .trim(from: 0, to: hasTodayData ? snapshot.today.progress : 0)
                     .stroke(.primary, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(centerText)
@@ -211,8 +232,11 @@ struct TodayStepsAccessoryCircularView: View {
         }
     }
 
+    private var hasTodayData: Bool { snapshot.hasTodayData(for: now) }
+
     private var centerText: String {
-        context.hideLockScreenSteps
+        guard hasTodayData else { return "—" }
+        return context.hideLockScreenSteps
             ? "\(snapshot.today.percentText)%"
             : Formatters.steps(snapshot.today.steps)
     }
@@ -222,6 +246,7 @@ struct TodayStepsAccessoryCircularView: View {
 struct TodayStepsAccessoryRectangularView: View {
     let snapshot: WidgetSnapshot
     let context: WidgetRenderContext
+    let now: Date
 
     var body: some View {
         if !snapshot.isAuthorized {
@@ -233,7 +258,7 @@ struct TodayStepsAccessoryRectangularView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                WidgetProgressBar(fraction: snapshot.today.progress, tint: .primary, height: 4)
+                WidgetProgressBar(fraction: hasTodayData ? snapshot.today.progress : 0, tint: .primary, height: 4)
                 Text(detailText)
                     .font(.system(size: 11))
                     .lineLimit(1)
@@ -243,8 +268,11 @@ struct TodayStepsAccessoryRectangularView: View {
         }
     }
 
+    private var hasTodayData: Bool { snapshot.hasTodayData(for: now) }
+
     /// 关闭"锁屏显示具体步数"后，只给目标达成率与状态词。
     private var titleText: String {
+        guard hasTodayData else { return "今日步数待同步" }
         if context.hideLockScreenSteps {
             return snapshot.today.isGoalReached
                 ? "今日目标 · 已达标"
@@ -254,6 +282,7 @@ struct TodayStepsAccessoryRectangularView: View {
     }
 
     private var detailText: String {
+        guard hasTodayData else { return WidgetFormat.lastSyncText(snapshot.generatedAt, now: now) }
         if snapshot.today.isGoalReached { return "已达标 🎉 · \(Formatters.kilometers(snapshot.today.distanceM)) km" }
         if context.hideLockScreenSteps { return "还差 \(snapshot.today.percentText)% 到目标" }
         return "还差 \(Formatters.steps(snapshot.today.remainingSteps)) 步 · \(Formatters.kilometers(snapshot.today.distanceM)) km"
@@ -264,6 +293,7 @@ struct TodayStepsAccessoryRectangularView: View {
 struct TodayStepsAccessoryInlineView: View {
     let snapshot: WidgetSnapshot
     let context: WidgetRenderContext
+    let now: Date
 
     var body: some View {
         Text(text)
@@ -271,6 +301,7 @@ struct TodayStepsAccessoryInlineView: View {
 
     private var text: String {
         guard snapshot.isAuthorized else { return "步里 · 点按开启健康数据" }
+        guard snapshot.hasTodayData(for: now) else { return "今日步数待同步" }
         if context.hideLockScreenSteps {
             return snapshot.today.isGoalReached ? "今日目标已达标 🎉" : "今日目标 \(snapshot.today.percentText)%"
         }

@@ -166,7 +166,7 @@ struct WidgetDebugPreviewView: View {
         section("锁屏（单色渲染近似）") {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TodayStepsAccessoryInlineView(snapshot: snapshot, context: context)
+                    TodayStepsAccessoryInlineView(snapshot: snapshot, context: context, now: .now)
                     JourneyAccessoryInlineView(snapshot: snapshot)
                     CompanionAccessoryInlineView(snapshot: snapshot)
                 }
@@ -174,12 +174,12 @@ struct WidgetDebugPreviewView: View {
                 .foregroundStyle(.white)
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        TodayStepsAccessoryRectangularView(snapshot: snapshot, context: context)
+                        TodayStepsAccessoryRectangularView(snapshot: snapshot, context: context, now: .now)
                         JourneyAccessoryRectangularView(snapshot: snapshot)
                         CompanionAccessoryRectangularView(snapshot: snapshot)
                     }
                     VStack(spacing: 10) {
-                        TodayStepsAccessoryCircularView(snapshot: snapshot, context: context)
+                        TodayStepsAccessoryCircularView(snapshot: snapshot, context: context, now: .now)
                         CompanionAccessoryCircularView(snapshot: snapshot)
                     }
                 }

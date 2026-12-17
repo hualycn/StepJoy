@@ -69,6 +69,14 @@ struct JourneyLargeView: View {
     let snapshot: WidgetSnapshot
     let now: Date
 
+    /// 底部今日小结（与今日步数组件同一口径）。
+    private var todaySummaryText: String {
+        guard snapshot.hasTodayData(for: now) else {
+            return "今日待同步 · \(WidgetFormat.lastSyncText(snapshot.generatedAt, now: now))"
+        }
+        return "今日 \(Formatters.steps(snapshot.today.steps)) 步 · \(Formatters.kilometers(snapshot.today.distanceM)) km"
+    }
+
     var body: some View {
         if !snapshot.isAuthorized {
             WidgetUnauthorizedView()
@@ -125,11 +133,14 @@ struct JourneyLargeView: View {
             Divider().overlay(WidgetTheme.track)
 
             HStack(spacing: 6) {
-                Text("今日 \(Formatters.steps(snapshot.today.steps)) 步 · \(Formatters.kilometers(snapshot.today.distanceM)) km")
+                // 今日小结与今日步数组件同一口径：今天还没同步到健康数据时不给数字
+                // （归零后的 0 会被读成"今天一步没走"），只说明状态。
+                Text(todaySummaryText)
                     .font(.system(size: WidgetFont.footnote))
                     .foregroundStyle(WidgetTheme.inkSoft)
                     .monospacedDigit()
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if let companion = snapshot.companion {
                     Text("\(companion.emoji) \(companion.gapText)")

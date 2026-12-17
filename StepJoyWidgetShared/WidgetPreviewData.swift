@@ -28,6 +28,7 @@ enum WidgetPreviewData {
             generatedAt: now,
             isAuthorized: true,
             dayStart: dayStart,
+            isTodayDataFresh: true,
             today: TodaySnapshot(steps: 7412, distanceM: 5400, goal: 6000, kcal: 268, activeMinutes: 32),
             journey: JourneySnapshot(
                 routeName: "318川藏线",

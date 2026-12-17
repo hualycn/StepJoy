@@ -65,6 +65,7 @@ enum WidgetSnapshotBuilder {
     static func make(_ input: Input) -> WidgetSnapshot {
         let dayStart = input.calendar.startOfDay(for: input.now)
         // 没读到今天的值时按 0 写：宁可组件显示"新的一天还没数据"，也不能把昨天的数字挂到今天名下。
+        // 同时把这一位带进快照：组件据此把"未知"显示成占位，而不是确定的 0 步（见 WidgetSnapshot.hasTodayData）。
         let hasTodayData = input.isTodayDataFresh
         let today = TodaySnapshot(
             steps: hasTodayData ? input.todaySteps : 0,
@@ -79,6 +80,7 @@ enum WidgetSnapshotBuilder {
             generatedAt: input.now,
             isAuthorized: input.isAuthorized,
             dayStart: dayStart,
+            isTodayDataFresh: hasTodayData,
             today: today,
             journey: makeJourney(input),
             companion: makeCompanion(input),

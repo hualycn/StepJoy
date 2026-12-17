@@ -4,6 +4,11 @@
 <dict>
 	<key>com.apple.developer.healthkit</key>
 	<true/>
+	<!-- iOS 15 起，后台投递必须声明这个 entitlement；只调 enableBackgroundDelivery() 是不够的。
+	     注意：它不是 Info.plist 的 UIBackgroundModes——"healthkit" 已不是合法取值，
+	     写进 UIBackgroundModes 会被 App Store 判为 Invalid Info.plist value。 -->
+	<key>com.apple.developer.healthkit.background-delivery</key>
+	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.cn.hualy.app.StepJoy</string>

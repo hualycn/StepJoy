@@ -40,11 +40,11 @@ struct TodayStepsWidgetView: View {
             if let snapshot = entry.snapshot {
                 switch family {
                 case .accessoryCircular:
-                    TodayStepsAccessoryCircularView(snapshot: snapshot, context: entry.context)
+                    TodayStepsAccessoryCircularView(snapshot: snapshot, context: entry.context, now: entry.date)
                 case .accessoryRectangular:
-                    TodayStepsAccessoryRectangularView(snapshot: snapshot, context: entry.context)
+                    TodayStepsAccessoryRectangularView(snapshot: snapshot, context: entry.context, now: entry.date)
                 case .accessoryInline:
-                    TodayStepsAccessoryInlineView(snapshot: snapshot, context: entry.context)
+                    TodayStepsAccessoryInlineView(snapshot: snapshot, context: entry.context, now: entry.date)
                 case .systemSmall:
                     TodayStepsSmallView(snapshot: snapshot, context: entry.context, now: entry.date)
                 default:

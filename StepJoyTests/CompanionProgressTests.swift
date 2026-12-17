@@ -828,7 +828,7 @@ final class CompanionProgressTests: XCTestCase {
 
     // MARK: - 终点
 
-    /// 到终点完全停走（位置不再增长、今日量冻结），拉回中途后今日从零重算。
+    /// 到终点完全停走（位置不再增长、今日量冻结），拉回中途后恢复行走。
     func testReachingRouteEndStopsAndPullBackRestartsToday() throws {
         let context = try makeContext()
         let companion = makeCompanion(dailySteps: 60_000)
@@ -867,6 +867,56 @@ final class CompanionProgressTests: XCTestCase {
         service.settle(context: context, companion: companion, route: route, now: day(offset: 1, hour: 11))
         XCTAssertEqual(progress.totalDistance, 5_000 + meters(steps: 60_000) * ratio(hours: 1), accuracy: 0.001)
         XCTAssertEqual(progress.todayMovement ?? 0, meters(steps: 60_000) * ratio(hours: 1), accuracy: 0.001)
+    }
+
+    /// 回归：把伙伴从终点拉回中途，不能把「伙伴今日 · 步数」清零；
+    /// 之后仍按同一条速度（目标 ÷ 6:00–22:00 的 16 小时）继续推进，直到当天目标用完。
+    func testPullBackFromRouteEndKeepsTodayStepsAndResumesAtSameSpeed() throws {
+        let context = try makeContext()
+        let companion = makeCompanion()
+        // 线路只有 400 米：伙伴上午很早就走到终点，"被线路卡住"时今日目标远没走完。
+        let route = makeRoute(name: "短线路", totalDistance: 400)
+        context.insert(companion)
+        context.insert(route)
+
+        let progress = service.ensureProgress(companion: companion, route: route, context: context, now: today(hour: 6))
+
+        // 08:00：今日量 = 2 小时 = 6000 步的 2/16 = 750 步；位置被线路长度截在终点。
+        service.settle(context: context, companion: companion, route: route, now: today(hour: 8))
+        let stepsAtEnd = progress.todayMovement ?? 0
+        XCTAssertEqual(stepsAtEnd, meters(steps: 6000) * ratio(hours: 2), accuracy: 0.001)
+        XCTAssertEqual(Int((stepsAtEnd / 0.7).rounded()), 750)
+        XCTAssertEqual(progress.totalDistance, 400, accuracy: 0.001)
+
+        // 09:00：到终点后即使今日目标（6000）远没走完，也不再向前走——时间继续流逝，今日量不动。
+        service.settle(context: context, companion: companion, route: route, now: today(hour: 9))
+        XCTAssertEqual(progress.todayMovement ?? -1, stepsAtEnd, accuracy: 0.001, "到终点后不再行走")
+        XCTAssertEqual(progress.totalDistance, 400, accuracy: 0.001)
+
+        // 09:30 拉到 100 米：位置改了，今日步数必须原样保留（曾经会被清零成 0）。
+        service.updatePosition(
+            context: context,
+            companion: companion,
+            route: route,
+            displayDistance: 100,
+            now: today(hour: 9, minute: 30)
+        )
+        XCTAssertEqual(progress.totalDistance, 100, accuracy: 0.001)
+        XCTAssertEqual(
+            progress.todayMovement ?? -1,
+            stepsAtEnd,
+            accuracy: 0.001,
+            "拉回位置不能清零伙伴今日步数"
+        )
+        XCTAssertEqual(progress.daySegmentStart, today(hour: 9, minute: 30), "停在终点的那段时间不算走路")
+
+        // 10:30：按同一条速度继续 —— 目标 6000 步 ÷ 16 小时 = 375 步/小时。
+        service.settle(context: context, companion: companion, route: route, now: today(hour: 10, minute: 30))
+        let expected = stepsAtEnd + meters(steps: 6000) * ratio(hours: 1)
+        XCTAssertEqual(progress.todayMovement ?? -1, expected, accuracy: 0.001)
+        XCTAssertEqual(Int((expected / 0.7).rounded()), 1125, "750 + 375，速度不变")
+        // 位置也随之内推进（拉回后不再冻结）。
+        XCTAssertEqual(progress.totalDistance, 100 + meters(steps: 6000) * ratio(hours: 1), accuracy: 0.001)
     }
 
     // MARK: - 强度解析
