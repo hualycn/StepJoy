@@ -20,6 +20,18 @@ final class CompanionProgressTests: XCTestCase {
     private let calculator = CompanionProgressCalculator()
     private let service = CompanionProgressService()
 
+    func testPositionSliderRoundsToHundredMetersAndReachesExactEnd() {
+        let distance = CompanionPositionSheet.sliderDistance(fraction:total:)
+        XCTAssertEqual(distance(0.5, 2_140_000), 1_070_000)
+        XCTAssertEqual(distance(0.149, 1_000), 100)
+        XCTAssertEqual(distance(0.151, 1_000), 200)
+        XCTAssertEqual(distance(1, 1_025), 1_025)
+        XCTAssertEqual(distance(0.999, 975), 975)
+        XCTAssertEqual(distance(-1, 1_000), 0)
+        XCTAssertEqual(distance(2, 1_000), 1_000)
+        XCTAssertEqual(distance(0.5, 0), 0)
+    }
+
     // MARK: - 测试脚手架
 
     /// 内存容器（必须由测试用例持有，原因见 TestModelContainer 的说明）。
@@ -802,6 +814,22 @@ final class CompanionProgressTests: XCTestCase {
     }
 
     // MARK: - 终点
+
+    func testCrossDaySettlementCannotOvershootFinish() throws {
+        let context = try makeContext()
+        let companion = makeCompanion()
+        let route = makeRoute(name: "短线路", totalDistance: 700)
+        context.insert(companion)
+        context.insert(route)
+        let progress = service.ensureProgress(companion: companion, route: route, context: context,
+                                              now: day(offset: -3, hour: 6))
+        for offset in [-1, 0] {
+            service.settle(context: context, companion: companion, route: route, now: day(offset: offset, hour: 12))
+            XCTAssertEqual(progress.totalDistance, 700)
+            XCTAssertEqual(progress.totalSteps, 1_000)
+            XCTAssertEqual(progress.todayMovement, 0)
+        }
+    }
 
     /// 到终点完全停走（位置不再增长、今日量冻结），拉回中途后恢复行走。
     func testReachingRouteEndStopsAndPullBackRestartsToday() throws {

@@ -75,20 +75,19 @@ struct CompanionProgressService {
         let todayStart = calendar.startOfDay(for: now)
         let todayWindowStart = windowStart(for: now)
 
-        var position = progress.totalDistance
+        var position = calculator.currentDistance(routeProgress: progress, route: route)
         var todayMovement = progress.todayMovement
         var prior = progress.todayMovementPrior
         var segmentStart = progress.daySegmentStart
 
         let anchor = progress.settledAt
         if anchor < todayStart {
-            position += calculator.accruedMetersAcrossDays(
-                from: anchor,
-                to: todayStart,
-                targetStepsForDay: { day in
+            if position < totalDistance {
+                let movement = calculator.accruedMetersAcrossDays(from: anchor, to: todayStart) { day in
                     calculator.fullDayTargetSteps(for: companion, day: day, userStepsForDay: userStepsForDay)
                 }
-            )
+                position = min(position + movement, totalDistance)
+            }
             todayMovement = 0
             prior = 0
             segmentStart = todayWindowStart

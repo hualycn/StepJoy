@@ -77,6 +77,29 @@ final class StepJoyUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["旅行日记"].waitForExistence(timeout: 6))
     }
 
+    func testAdjustCompanionOnLongRoute() throws {
+        let app = application()
+        app.launchArguments += ["-uiDebugScreen", "position", "-companionKm", "250"]
+        app.launch()
+        let slider = app.sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 8))
+        XCTAssertEqual(slider.value as? String, "250.0 公里")
+        tap(app.buttons["回到起点"])
+        XCTAssertEqual(slider.value as? String, "0.0 公里")
+        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5))
+        let center = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        thumb.press(forDuration: 0.15, thenDragTo: center)
+        let value = try XCTUnwrap(slider.value as? String)
+        let kilometers = try XCTUnwrap(Double(value.prefix { $0.isNumber || $0 == "." }))
+        XCTAssertEqual(kilometers, 1_070, accuracy: 100)
+        tap(app.buttons["回到起点"])
+        tap(app.buttons["前进 100 米"])
+        XCTAssertEqual(slider.value as? String, "0.1 公里")
+        tap(app.buttons["确认调整"])
+        let position = app.descendants(matching: .any)["伙伴当前在 0.1 公里处"]
+        XCTAssertTrue(position.waitForExistence(timeout: 6))
+    }
+
     func testMenuAndPrivacy() {
         let app = application()
         start(app, skipRoute: true)

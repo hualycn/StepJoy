@@ -11,10 +11,8 @@ struct CompanionTab: View {
     let userDistance: Double
     let companionDistance: Double
     let onOpenPicker: () -> Void
-    let onUpdatePosition: (Double) -> Void
-
-    @State private var showPositionSheet = false
-    @State private var showDiary = false
+    let onOpenPosition: () -> Void
+    let onOpenDiary: () -> Void
 
     private let moodEngine = CompanionMoodEngine()
 
@@ -78,25 +76,6 @@ struct CompanionTab: View {
             .background(Color.themeBackground)
             .navigationTitle("伙伴")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showPositionSheet) {
-                if let route = route {
-                    CompanionPositionSheet(
-                        route: route,
-                        currentDistance: companionDistance,
-                        userDistance: userDistance,
-                        onConfirm: { newDistance in
-                            onUpdatePosition(newDistance)
-                            showPositionSheet = false
-                        },
-                        onCancel: { showPositionSheet = false }
-                    )
-                    .appAppearance()
-                }
-            }
-            .sheet(isPresented: $showDiary) {
-                DiaryListView(companion: companion, route: route)
-                    .appAppearance()
-            }
         }
     }
 
@@ -292,20 +271,22 @@ struct CompanionTab: View {
 
     private var actionGroupCard: some View {
         VStack(spacing: 0) {
-            actionRow(
-                icon: "location.circle.fill",
-                title: "调整伙伴位置",
-                subtitle: "回到起点 / 和我平齐 / 微调",
-                action: { showPositionSheet = true }
-            )
-            Divider()
-                .background(Color.themeTrack)
-                .padding(.leading, 48)
+            if route != nil {
+                actionRow(
+                    icon: "location.circle.fill",
+                    title: "调整伙伴位置",
+                    subtitle: "回到起点 / 和我平齐 / 微调",
+                    action: onOpenPosition
+                )
+                Divider()
+                    .background(Color.themeTrack)
+                    .padding(.leading, 48)
+            }
             actionRow(
                 icon: "book.fill",
                 title: "旅行日记",
                 subtitle: "伙伴记录的旅途故事",
-                action: { showDiary = true }
+                action: onOpenDiary
             )
         }
         .background(Color.themeCard)

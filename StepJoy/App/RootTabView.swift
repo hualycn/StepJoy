@@ -1,6 +1,6 @@
 // 管理主标签、页面跳转、生命周期事件和弹层。
 // 读取共享展示状态，业务操作统一交给 JourneySyncCoordinator。
-// 由 ContentView 创建。
+// 由 StepJoyApp 创建。
 
 import SwiftUI
 import Combine
@@ -15,10 +15,6 @@ struct RootTabView: View {
     @State private var showOnboarding = false
     @State private var toastNotice: String? = nil
 #if DEBUG
-    /// 本地视觉排查入口（仅 DEBUG）：`simctl launch <bundle> -uiDebugScreen position`
-    /// 直接跳到指定页面，便于截图核对渲染；不传参数时对正常流程零影响。
-    @State private var debugPositionRoute: Route?
-    @State private var debugCompanionKilometers: Double?
     /// 组件全形态预览（仅 DEBUG）：用于在没有真实桌面组件的情况下核对各 family 的渲染。
     @State private var debugWidgetPreview = false
 #endif
@@ -100,11 +96,8 @@ struct RootTabView: View {
         let screen = arguments[index + 1]
 
         showOnboarding = false
-        if let kmIndex = arguments.firstIndex(of: "-companionKm"), arguments.indices.contains(kmIndex + 1) {
-            debugCompanionKilometers = Double(arguments[kmIndex + 1])
-        }
 
-        // 固定用最长线路，便于复现"长线路上刻度被压扁"的场景。
+        // 使用川藏线，方便检查长线路上的布局和调位操作。
         if let route = routes.first(where: { $0.name.contains("川藏") }) ?? routes.first {
             await coordinator.switchRoute(to: route)
             // 没有伙伴就先启用一个：否则首页旅程卡里的内环、路径条上的伙伴标记、
@@ -120,13 +113,14 @@ struct RootTabView: View {
                     )
                 )
             }
-            if let km = debugCompanionKilometers {
+            if let index = arguments.firstIndex(of: "-companionKm"),
+               arguments.indices.contains(index + 1), let km = Double(arguments[index + 1]), km.isFinite {
                 coordinator.updatePosition(km * 1000)
             }
             switch screen {
             case "position":
                 selectedTab = .companion
-                debugPositionRoute = route
+                presentedSheet = .position
             case "route":
                 selectedTab = .route
             case "settings":
@@ -175,7 +169,7 @@ struct RootTabView: View {
     }
 
     private enum Sheet: Hashable, Identifiable {
-        case menu, settings, routes, companionPicker, diary
+        case menu, settings, routes, companionPicker, position, diary
         case info(SideMenuSheet)
 
         var id: Self { self }
@@ -190,6 +184,17 @@ struct RootTabView: View {
                 onOpenSettings: { presentedSheet = .settings },
                 onDismiss: { presentedSheet = nil }
             )
+        case .position:
+            if let route = currentRoute {
+                CompanionPositionSheet(
+                    route: route, currentDistance: companionDistance, userDistance: userDistance,
+                    onConfirm: { distance in
+                        coordinator.updatePosition(distance)
+                        presentedSheet = nil
+                    },
+                    onCancel: { presentedSheet = nil }
+                )
+            }
         case .diary:
             DiaryListView(companion: currentCompanion, route: currentRoute)
         case .info(let sheet):
@@ -279,7 +284,8 @@ struct RootTabView: View {
                 userDistance: userDistance,
                 companionDistance: companionDistance,
                 onOpenPicker: { presentedSheet = .companionPicker },
-                onUpdatePosition: coordinator.updatePosition
+                onOpenPosition: { presentedSheet = .position },
+                onOpenDiary: { presentedSheet = .diary }
             )
             .tabItem {
                 Label(Tab.companion.title, systemImage: Tab.companion.icon)
@@ -291,18 +297,6 @@ struct RootTabView: View {
         .sheet(item: $presentedSheet) { sheet in
             sheetContent(sheet).appAppearance()
         }
-#if DEBUG
-        .sheet(item: $debugPositionRoute) { route in
-            CompanionPositionSheet(
-                route: route,
-                currentDistance: (debugCompanionKilometers.map { $0 * 1000 }) ?? companionDistance,
-                userDistance: userDistance,
-                onConfirm: { _ in debugPositionRoute = nil },
-                onCancel: { debugPositionRoute = nil }
-            )
-            .appAppearance()
-        }
-#endif
         .overlay {
             if let event = viewModel.overtakeEvent, let companion = currentCompanion {
                 OvertakeOverlay(

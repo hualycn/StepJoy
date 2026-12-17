@@ -6,7 +6,6 @@ import SwiftUI
 
 struct CompanionPositionSheet: View {
     let route: Route
-    let currentDistance: Double
     let userDistance: Double
     let onConfirm: (Double) -> Void
     let onCancel: () -> Void
@@ -46,11 +45,10 @@ struct CompanionPositionSheet: View {
         onCancel: @escaping () -> Void
     ) {
         self.route = route
-        self.currentDistance = currentDistance
         self.userDistance = userDistance
         self.onConfirm = onConfirm
         self.onCancel = onCancel
-        _adjustedDistance = State(initialValue: currentDistance)
+        _adjustedDistance = State(initialValue: min(max(0, currentDistance), max(0, route.totalDistance)))
     }
 
     var body: some View {
@@ -142,11 +140,29 @@ struct CompanionPositionSheet: View {
                         Text("微调位置")
                             .font(.themeSectionTitle)
 
-                        Slider(value: $adjustedDistance, in: 0...max(route.totalDistance, 1), step: 100) {
-                            Text("微调伙伴位置")
+                        HStack {
+                            Button("后退 100 米", systemImage: "minus.circle") { move(by: -1) }
+                                .disabled(adjustedDistance <= 0)
+                            // iOS 27 会为离散滑块的每一档创建视图，川藏线就有 21,400 档。
+                            // 只在拖动时按百米取整，让快捷设置保留精确的站点和用户位置。
+                            Slider(value: sliderProgress) {
+                                Text("微调伙伴位置")
+                            }
+                            .accessibilityValue("\(Formatters.kilometers(adjustedDistance)) 公里")
+                            .accessibilityAdjustableAction { direction in
+                                switch direction {
+                                case .increment: move(by: 1)
+                                case .decrement: move(by: -1)
+                                @unknown default: break
+                                }
+                            }
+                            Button("前进 100 米", systemImage: "plus.circle") { move(by: 1) }
+                                .disabled(adjustedDistance >= route.totalDistance)
                         }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .font(.title2)
                         .tint(Color.themeAccentText)
-                        .accessibilityValue("\(Formatters.kilometers(adjustedDistance)) 公里")
 
                         HStack {
                             Text("0 km")
@@ -179,6 +195,24 @@ struct CompanionPositionSheet: View {
         }
     }
 
+    private static let stepMeters = 100.0
+
+    static func sliderDistance(fraction: Double, total: Double) -> Double {
+        guard total > 0, fraction > 0 else { return 0 }
+        guard fraction < 1 else { return total }
+        return min((fraction * total / stepMeters).rounded() * stepMeters, total)
+    }
+
+    private var sliderProgress: Binding<Double> {
+        Binding(get: { progressRatio }, set: { fraction in
+            adjustedDistance = Self.sliderDistance(fraction: fraction, total: route.totalDistance)
+        })
+    }
+
+    private func move(by steps: Double) {
+        adjustedDistance = max(0, min(adjustedDistance + steps * Self.stepMeters, route.totalDistance))
+    }
+
     private var progressRatio: Double {
         guard route.totalDistance > 0 else { return 0 }
         return min(max(adjustedDistance / route.totalDistance, 0), 1)
@@ -201,7 +235,7 @@ struct CompanionPositionSheet: View {
         case .backToStart:
             return 0
         case .alignWithUser:
-            return userDistance
+            return max(0, min(userDistance, route.totalDistance))
         case .nextNode:
             // 以当前滑块位置为基准，取下一个尚未到达的节点；已在终点时保持终点。
             return nodeDistances.first { $0 > adjustedDistance + 0.5 } ?? route.totalDistance
