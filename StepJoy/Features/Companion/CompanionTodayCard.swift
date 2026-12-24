@@ -9,6 +9,8 @@ struct CompanionTodayCard: View {
     let route: Route?
     let companionDistance: Double
     let currentCompanionProgress: CompanionRouteProgress?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.pageMetrics) private var pageMetrics
 
     private var companionTodayDistance: Double {
         max(currentCompanionProgress?.todayMovement ?? 0, 0)
@@ -52,14 +54,18 @@ struct CompanionTodayCard: View {
                     caption: "明天读到步数后它会照常出发。"
                 )
             } else {
-                HStack(spacing: 12) {
+                let stack = typeSize >= .xxLarge || pageMetrics.contentWidth < 340
+                let layout = stack
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     todayMetric(
                         title: "步数",
                         value: Formatters.steps(companionTodaySteps),
                         caption: "目标 \(Formatters.steps(companionDailyTarget)) · 还需 \(Formatters.steps(max(companionDailyTarget - companionTodaySteps, 0)))",
                         valueColor: Color.themeAccentText
                     )
-                    Divider().frame(height: 46)
+                    if !stack { Divider().frame(height: 46) }
                     todayMetric(
                         title: "距离",
                         value: "\(Formatters.kilometers(companionTodayDistance)) km",
@@ -113,7 +119,6 @@ struct CompanionTodayCard: View {
             Text(caption)
                 .font(.themeCaption)
                 .foregroundStyle(Color.themeTertiaryText)
-                .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

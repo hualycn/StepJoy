@@ -9,6 +9,7 @@ protocol ProgressStoring {
     func loadState() throws -> AppState
     func loadAllProgress() throws -> [UUID: RouteProgress]
     func selections() throws -> [RouteSelectionPeriod]
+    func journalStart() throws -> Date?
     func select(_ route: Route, at date: Date, reset: Bool) throws
     func commit(_ update: HealthUpdate, routes: [Route]) throws
 }

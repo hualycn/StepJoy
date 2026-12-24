@@ -22,6 +22,7 @@ enum WidgetSnapshotBuilder {
         /// 是否已获得健康数据授权（false 时全部组件走"去授权"降级）。
         var isAuthorized: Bool = true
         var dailyStepGoal: Int = 6000
+        var standardGoal: Int?
         var todaySteps: Int = 0
         var todayDistance: Double = 0
         var todayCalories: Double = 0
@@ -67,6 +68,7 @@ enum WidgetSnapshotBuilder {
             steps: hasTodayData ? input.todaySteps : 0,
             distanceM: hasTodayData ? input.todayDistance : 0,
             goal: input.dailyStepGoal,
+            standardGoal: input.standardGoal,
             kcal: hasTodayData ? input.todayCalories : 0,
             activeMinutes: hasTodayData ? input.todayActiveMinutes : 0
         )

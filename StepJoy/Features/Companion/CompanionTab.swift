@@ -14,7 +14,12 @@ struct CompanionTab: View {
     let onOpenPosition: () -> Void
     let onOpenDiary: () -> Void
 
+    @State private var response = ""
+    @State private var narrowCard = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let moodEngine = CompanionMoodEngine()
+
+    private var stackCardContent: Bool { narrowCard || typeSize >= .xxLarge }
 
     private var gapState: CompanionGap.State {
         CompanionGap.state(userDistance: userDistance, companionDistance: companionDistance)
@@ -51,9 +56,9 @@ struct CompanionTab: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            Group {
                 if let companion = companion {
-                    VStack(spacing: 14) {
+                    AdaptivePage {
                         companionInfoCard(companion)
 
                         if let route = route {
@@ -63,14 +68,18 @@ struct CompanionTab: View {
                         CompanionTodayCard(companion: companion, route: route, companionDistance: companionDistance,
                                            currentCompanionProgress: currentCompanionProgress)
 
-                        actionGroupCard
+                        actionGroupCard.pageColumn(.secondary)
 
-                        overtakeRecordCard
+                        overtakeRecordCard.pageColumn(.secondary)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 20)
                 } else {
-                    emptyState
+                    ScrollView {
+                        emptyState
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: 440)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .inVisiblePane()
                 }
             }
             .background(Color.themeBackground)
@@ -81,20 +90,34 @@ struct CompanionTab: View {
 
 
     private func companionInfoCard(_ companion: Companion) -> some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 16) {
-                CompanionAnimationView(companion: companion, mood: mood, size: 84)
-                    .background(
-                        Circle()
-                            .fill(Color.themeAccent.opacity(0.1))
-                            .frame(width: 96, height: 96)
-                    )
+        let header = stackCardContent
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        let position = stackCardContent
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+
+        return VStack(alignment: .leading, spacing: 12) {
+            header {
+                PetAvatar(companion: companion, mood: mood, response: $response)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Text(companion.name)
                             .font(.themePageTitle)
                         Text(mood.emoji)
                             .font(.system(size: 17))
+                        Spacer(minLength: 0)
+                        Button(action: onOpenPicker) {
+                            Text("更换")
+                                .font(.themeFootnote.weight(.semibold))
+                                .foregroundStyle(Color.themeAccentText)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.themeAccent.opacity(0.1))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("更换同行伙伴")
                     }
                     Text("\(companion.personality.title) · \(companion.mode.title)")
                         .font(.themeBody)
@@ -118,22 +141,13 @@ struct CompanionTab: View {
                         .accessibilityLabel("每日 \(Formatters.steps(companion.dailySteps)) 步，点击调整强度")
                     }
                 }
-                Spacer()
-                Button(action: onOpenPicker) {
-                    Text("更换")
-                        .font(.themeFootnote.weight(.semibold))
-                        .foregroundStyle(Color.themeAccentText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.themeAccent.opacity(0.1))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("更换同行伙伴")
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            FriendshipPanel(companion: companion, response: $response)
+                .onChange(of: companion.id) { _, _ in response = "" }
             if route != nil {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                position {
                     Text(Formatters.kilometers(companionDistance))
                         .font(.themeMetricHero)
                         .foregroundStyle(Color.themeAccentText)
@@ -141,7 +155,6 @@ struct CompanionTab: View {
                     Text("km · 当前所在位置")
                         .font(.themeFootnote)
                         .foregroundStyle(Color.themeSecondaryText)
-                    Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("伙伴当前在 \(Formatters.kilometers(companionDistance)) 公里处")
@@ -159,6 +172,7 @@ struct CompanionTab: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 296 } action: { narrowCard = $0 }
         .background(Color.themeCard)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
         .shadow(color: .black.opacity(0.06), radius: 14, x: 0, y: 6)
@@ -172,11 +186,14 @@ struct CompanionTab: View {
             totalDistance: route.totalDistance
         )
         let markerInset: CGFloat = 20
+        let header = stackCardContent
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
+            header {
                 Text(route.name).font(.themeSectionTitle).foregroundStyle(Color.themePrimaryText)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(gapText).font(.themeBody.weight(.semibold)).foregroundStyle(gapColor)
             }
 
@@ -219,11 +236,11 @@ struct CompanionTab: View {
                 comparisonTag(isUser: userDistance > companionDistance, companion: companion)
             }
 
-            HStack {
+            header {
                 Text(window.isZoomed
                      ? "\(Formatters.distance(window.start)) – \(Formatters.distance(window.end))"
                      : "起点 0 km")
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("全程 \(Formatters.kilometersRounded(route.totalDistance)) km")
             }
             .font(.themeFootnote)
@@ -393,6 +410,7 @@ struct CompanionTab: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
         .padding(.vertical, 60)
     }
 }

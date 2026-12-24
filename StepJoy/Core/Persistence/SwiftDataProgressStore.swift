@@ -58,6 +58,10 @@ struct SwiftDataProgressStore: ProgressStoring {
         try context.fetch(FetchDescriptor<RouteSelectionPeriod>(sortBy: [SortDescriptor(\.start)]))
     }
 
+    func journalStart() throws -> Date? {
+        try context.fetch(FetchDescriptor<JournalStart>()).first?.date
+    }
+
     func select(_ route: Route, at date: Date, reset: Bool) throws {
         let state = try loadState()
         if !reset, state.currentRoute?.id == route.id { return }
@@ -97,6 +101,9 @@ struct SwiftDataProgressStore: ProgressStoring {
 
     func commit(_ update: HealthUpdate, routes: [Route]) throws {
         let state = try loadState()
+        let start = try journalStart()
+        let profile = try context.fetch(FetchDescriptor<TravelProfile>()).first
+        var journal = TravelJournal(context: context)
         try transaction { writes in
             for item in update.totals {
                 guard let route = routes.first(where: { $0.id == item.period.routeID }) else {
@@ -107,6 +114,16 @@ struct SwiftDataProgressStore: ProgressStoring {
                 let distance = max(0, item.total.distance - (previous?.distance ?? 0))
                 guard steps > 0 || distance > 0 else { continue }
                 let progress = try progressForWriting(route, writes: &writes)
+                if distance > 0, let start {
+                    if let profile { writes.set(profile, \.meters, profile.meters + distance) }
+                    try journal.record(item, route: route, from: progress.totalDistance, increase: distance,
+                                       since: start, state: state) { record, amount, lastMovement in
+                        if let joined = state.firstCompanionAt, lastMovement >= joined {
+                            writes.set(record, \.paired, true)
+                        }
+                        writes.set(record, \.meters, record.meters + amount)
+                    }
+                }
                 writes.set(progress, \.totalSteps, progress.totalSteps + steps)
                 writes.set(progress, \.totalDistance, progress.totalDistance + distance)
                 writes.set(progress, \.updatedAt, update.date)
@@ -117,6 +134,17 @@ struct SwiftDataProgressStore: ProgressStoring {
                     let credit = RouteDayCredit(day: item.day, steps: steps, distance: distance)
                     context.insert(credit)
                     writes.set(item.period, \.credits, item.period.credits + [credit])
+                }
+            }
+            // 与锚点一起记录需要补查的本地日期。补查失败不影响已确认的线路增量。
+            if let profile, !update.changedActivityDays.isEmpty {
+                let since = TravelEntry.dayString(profile.since)
+                let days = try context.fetch(FetchDescriptor<TravelDay>())
+                let existing = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
+                for day in update.changedActivityDays where day >= since {
+                    let row = existing[day] ?? TravelDay(day: day, goal: state.dailyStepGoal)
+                    if row.modelContext == nil { context.insert(row) }
+                    writes.set(row, \.needsActivity, true)
                 }
             }
             writes.set(state, \.stepAnchor, update.anchor.steps)

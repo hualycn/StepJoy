@@ -10,9 +10,18 @@
 	<!-- 不收集任何数据（无账号、无后端、健康数据不出设备） -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- Required reason API：UserDefaults（App 自身设置与轻量状态） -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
+		<!-- 按修改时间清理应用容器内的风景预览缓存。 -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<!-- 应用设置和 App Group 共享的组件快照与偏好。 -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>

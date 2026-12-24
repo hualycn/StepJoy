@@ -205,12 +205,33 @@ struct RouteMapFullScreenView: View {
     private func frameWholeRoute() {
         guard !hasFramedRoute, validCoordinates != nil else { return }
         hasFramedRoute = true
+        guard !cameraPosition.positionedByUser, !isFollowing, selectedNodeIndex == nil else { return }
         cameraPosition = .rect(fitRect)
     }
 
     // MARK: - 视图
 
     var body: some View {
+        NavigationStack {
+            GeometryReader { geometry in
+                mapContent(nodeInfoHeight: max(64, min(200, geometry.size.height * 0.4)))
+            }
+            .inVisiblePane()
+            .navigationTitle(routeName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .pagePinnedAction) {
+                    Button { dismiss() } label: {
+                        Label("完成", systemImage: "checkmark")
+                    }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+        .presentationDetents([.large])
+    }
+
+    private func mapContent(nodeInfoHeight: CGFloat) -> some View {
         ZStack(alignment: .bottomTrailing) {
             MapReader { proxy in
                 Map(position: $cameraPosition) {
@@ -290,6 +311,9 @@ struct RouteMapFullScreenView: View {
             .onChange(of: doneDistance) { _, _ in
                 if isFollowing { followPosition() }
             }
+            .onChange(of: cameraPosition.positionedByUser) { _, positionedByUser in
+                if positionedByUser { isFollowing = false }
+            }
 
             followButton
         }
@@ -299,40 +323,30 @@ struct RouteMapFullScreenView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 if let index = selectedNodeIndex, let selected = selectedNode {
-                    nodeInfoCard(selected, index: index)
-                        .padding(.bottom, 8)
+                    ViewThatFits(in: .vertical) {
+                        nodeInfoCard(selected, index: index)
+                        ScrollView { nodeInfoCard(selected, index: index) }
+                    }
+                    .frame(maxHeight: nodeInfoHeight)
+                    .padding(.bottom, 8)
                 }
                 nodeStrip
             }
         }
-        .presentationDragIndicator(.visible)
-        .presentationDetents([.large])
     }
 
     // MARK: 顶部信息条
 
     private var infoBar: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(routeName)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.themePrimaryText)
-                Text("全程 \(Formatters.kilometersRounded(totalDistance)) km")
-                    .font(.caption2)
-                    .foregroundStyle(Color.themeSecondaryText)
-            }
-            Spacer()
+            Text("全程 \(Formatters.kilometersRounded(totalDistance)) km")
+                .font(.footnote)
+                .foregroundStyle(Color.themeSecondaryText)
+            Spacer(minLength: 4)
             Text("\(Formatters.percentText(overallPercent))%")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(Color.themeAccent)
-            Button("完成") { dismiss() }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.themePrimaryText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.themeTrack)
-                .clipShape(Capsule())
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -349,7 +363,7 @@ struct RouteMapFullScreenView: View {
             Image(systemName: isFollowing ? "location.fill" : "location")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.themeAccent)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .background(Color.themeCard)
                 .clipShape(Circle())
                 .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
@@ -381,11 +395,12 @@ struct RouteMapFullScreenView: View {
     }
 
     /// 节点条点击：选中并居中该节点。
-    private func selectNode(_ node: NodeDisplayItem, index: Int) {
+    private func selectNode(at index: Int) {
         withAnimation(.easeInOut(duration: 0.2)) {
             selectedNodeIndex = index
         }
         if let item = nodeAnnotations.first(where: { $0.index == index }) {
+            isFollowing = false
             withAnimation(.easeInOut(duration: 0.5)) {
                 cameraPosition = .region(MKCoordinateRegion(center: item.coordinate, span: followSpan))
             }
@@ -410,38 +425,44 @@ struct RouteMapFullScreenView: View {
 
     private func nodeChip(_ node: NodeDisplayItem, index: Int) -> some View {
         let isSelected = selectedNodeIndex == index
-        return HStack(spacing: 5) {
-            Text(node.emoji.isEmpty ? "·" : node.emoji)
-                .font(.system(size: 14))
-            Text(node.name)
-                .font(.caption.weight(isSelected ? .bold : .regular))
-                .foregroundStyle(Color.themePrimaryText)
-                .lineLimit(1)
+        return Button {
+            selectNode(at: index)
+        } label: {
+            HStack(spacing: 5) {
+                Text(node.emoji.isEmpty ? "·" : node.emoji)
+                    .font(.system(size: 14))
+                Text(node.name)
+                    .font(.caption.weight(isSelected ? .bold : .regular))
+                    .foregroundStyle(Color.themePrimaryText)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(isSelected ? Color.themeAccent.opacity(0.14) : Color.themeTrack.opacity(0.7))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(isSelected ? Color.themeAccent : .clear, lineWidth: 1))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(isSelected ? Color.themeAccent.opacity(0.14) : Color.themeTrack.opacity(0.7))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(isSelected ? Color.themeAccent : .clear, lineWidth: 1))
-        .onTapGesture { selectNode(node, index: index) }
+        .buttonStyle(.plain)
         .accessibilityLabel(node.name)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     // MARK: 节点信息卡
 
     private func nodeInfoCard(_ node: NodeDisplayItem, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(node.emoji.isEmpty ? "" : "\(node.emoji) ")
-                    .font(.subheadline)
-                Text(node.name)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.themePrimaryText)
-                Spacer()
-                Text("\(Formatters.kilometersRounded(node.distanceFromStart)) km")
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.themeSecondaryText)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(node.emoji.isEmpty ? node.name : "\(node.emoji) \(node.name)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.themePrimaryText)
+                    Text("\(Formatters.kilometersRounded(node.distanceFromStart)) km")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.themeSecondaryText)
+                }
+                Spacer(minLength: 4)
                 Button {
                     selectedNodeIndex = nil
                 } label: {
@@ -451,13 +472,15 @@ struct RouteMapFullScreenView: View {
                         .frame(width: 26, height: 26)
                         .background(Color.themeTrack)
                         .clipShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("关闭节点信息")
             }
-            HStack(spacing: 12) {
-                Label(remainingText(for: node), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                Label(segmentText(at: index), systemImage: "arrow.right")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { nodeDistanceLabels(for: node, index: index) }
+                VStack(alignment: .leading, spacing: 4) { nodeDistanceLabels(for: node, index: index) }
             }
             .font(.caption)
             .foregroundStyle(Color.themePrimaryText.opacity(0.6))
@@ -474,6 +497,12 @@ struct RouteMapFullScreenView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 4)
         .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private func nodeDistanceLabels(for node: NodeDisplayItem, index: Int) -> some View {
+        Label(remainingText(for: node), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+        Label(segmentText(at: index), systemImage: "arrow.right")
     }
 
     private func remainingText(for node: NodeDisplayItem) -> String {

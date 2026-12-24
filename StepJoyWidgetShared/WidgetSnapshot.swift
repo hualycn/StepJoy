@@ -55,6 +55,8 @@ struct TodaySnapshot: Codable, Equatable {
     var distanceM: Double
     /// 每日步数目标（默认 6000）。
     var goal: Int
+    /// 可选以兼容旧快照，跨天后不沿用昨天的临时计划。
+    var standardGoal: Int? = nil
     /// 按步数估算的消耗（App 只读取步数与步行距离，不读取能量数据）。
     var kcal: Double
     /// 按步数估算的活动时长（分钟）。
@@ -212,7 +214,7 @@ extension WidgetSnapshot {
     func resolved(entryDate: Date, calendar: Calendar = .current) -> WidgetSnapshot {
         guard !calendar.isDate(entryDate, inSameDayAs: dayStart) else { return self }
         var copy = self
-        copy.today = TodaySnapshot(steps: 0, distanceM: 0, goal: today.goal, kcal: 0, activeMinutes: 0)
+        copy.today = TodaySnapshot(steps: 0, distanceM: 0, goal: today.standardGoal ?? today.goal, kcal: 0, activeMinutes: 0)
         copy.isTodayDataFresh = false
         copy.weekly = Self.week(weekly, ending: entryDate, calendar: calendar)
         return copy

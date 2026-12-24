@@ -62,7 +62,9 @@ final class MockHealthDataProvider: HealthDataProvider {
         let offset = replay ? 0 : anchor.steps.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
         let dates = samples.dropFirst(offset).map(\.date).filter { $0 >= from }
         let cursor = Data(String(samples.count).utf8)
-        return HealthChanges(startDates: Set(dates), anchor: .init(steps: cursor, distance: cursor))
+        let distances = samples.dropFirst(offset).filter { $0.date >= from && $0.distance > 0 }.map(\.date)
+        return HealthChanges(startDates: Set(dates), anchor: .init(steps: cursor, distance: cursor),
+                             distanceDates: Set(distances))
     }
 
     func startObservingChanges(onChange: @escaping @MainActor () async -> Void) {

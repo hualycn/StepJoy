@@ -30,6 +30,9 @@ struct CompanionPickerSheet: View {
     @State private var showShadowUnavailableHint = false
     @State private var showCustomSteps = false
     @State private var customStepsText = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var optionWidth: CGFloat = 122
+    @ScaledMetric(relativeTo: .footnote) private var stepWidth: CGFloat = 58
 
     private let stepOptions = Companion.intensityPresets
 
@@ -71,11 +74,14 @@ struct CompanionPickerSheet: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
                 .padding(.bottom, 16)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { onCancel() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(action: onCancel) { Label("取消", systemImage: "xmark") }
+                        .accessibilityLabel("取消")
                 }
             }
             .alert("影子模式提示", isPresented: $showShadowHint) {
@@ -122,7 +128,7 @@ struct CompanionPickerSheet: View {
     private var typeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("伙伴形象")
-            HStack(spacing: 10) {
+            LazyVGrid(columns: columns(minimumWidth: optionWidth), spacing: 10) {
                 ForEach(CompanionType.allCases, id: \.self) { type in
                     CompanionTypeCard(type: type, isSelected: selectedType == type) {
                         select(type)
@@ -153,7 +159,7 @@ struct CompanionPickerSheet: View {
     private var personalitySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("性格")
-            HStack(spacing: 10) {
+            LazyVGrid(columns: columns(minimumWidth: optionWidth), spacing: 10) {
                 ForEach(CompanionPersonality.allCases, id: \.self) { personality in
                     PersonalityCard(personality: personality, isSelected: selectedPersonality == personality) {
                         selectedPersonality = personality
@@ -163,11 +169,10 @@ struct CompanionPickerSheet: View {
         }
     }
 
-    /// 行进模式：两个模式并排成卡片，替代原来上下两张宽卡。
     private var modeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("行进模式")
-            HStack(spacing: 10) {
+            LazyVGrid(columns: columns(minimumWidth: optionWidth), spacing: 10) {
                 ForEach(CompanionMode.allCases, id: \.self) { mode in
                     ModeCard(
                         mode: mode,
@@ -194,7 +199,7 @@ struct CompanionPickerSheet: View {
     private var intensitySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("每日强度")
-            HStack(spacing: 8) {
+            LazyVGrid(columns: columns(minimumWidth: stepWidth), spacing: 8) {
                 ForEach(stepOptions, id: \.self) { steps in
                     StepOptionCard(steps: steps, isSelected: selectedSteps == steps) {
                         selectedSteps = steps
@@ -211,6 +216,10 @@ struct CompanionPickerSheet: View {
                 }
             )
         }
+    }
+
+    private func columns(minimumWidth: CGFloat) -> [GridItem] {
+        [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: minimumWidth), spacing: 10)]
     }
 
     private func sectionLabel(_ text: String) -> some View {

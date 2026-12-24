@@ -12,6 +12,7 @@
   E3 经纬度必须在中国范围内（经度 73-136、纬度 3-54）
   E4 直线距离超过声明段长的 1.2 倍时，检查坐标或里程
   E5 段长大于 0 时，两点坐标不能完全相同
+  E6 绘图表与地点一一对应，地点编号唯一，场景和图案有效
   W1 长于 20 公里的路段，直线距离 / 声明段长低于 0.15 时提示复核
 
 章节线路由 SeedData 的 chapterSpecs 派生（坐标复用父线路），本脚本按同样的规则展开后一起校验。
@@ -19,6 +20,7 @@
 
 import argparse
 import csv
+import json
 import math
 import re
 import sys
@@ -26,6 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "StepJoy/Features/Journey/Models/SeedData.swift"
+ARTWORK = ROOT / "StepJoy/Shared/Artwork/TravelPlaces.json"
+THEMES = {"forest", "river", "city", "ancient", "coast", "village", "lake", "meadow", "desert", "alpine"}
 
 RATIO_WARN_LOW = 0.15
 RATIO_ERROR_HIGH = 1.2
@@ -154,6 +158,38 @@ def read_routes(src):
     return base, chapters
 
 
+def validate_artwork(places):
+    """保持节点原名和里程不变，章节与环线直接复用地点的画法。"""
+    try:
+        catalog = json.loads(ARTWORK.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"无法读取绘图表 {error}"]
+    if not isinstance(catalog, list):
+        return ["绘图表应为地点列表"]
+    ids, names, errors = set(), set(), []
+    for i, item in enumerate(catalog, 1):
+        if not isinstance(item, dict) or any(
+            not isinstance(item.get(key), str) or not item[key].strip()
+            for key in ("name", "id", "theme", "motif")
+        ):
+            errors.append(f"绘图表第 {i} 项缺少名称、编号、场景或主图案")
+            continue
+        name, code = item["name"], item["id"]
+        if name in names or code in ids or not re.fullmatch(r"P[0-9]{4}", code):
+            errors.append(f"绘图表重名或编号无效 {name} {code}")
+        names.add(name)
+        ids.add(code)
+        if item["theme"] not in THEMES:
+            errors.append(f"未知绘图场景 {name} {item['theme']}")
+        for field in ("features", "accents"):
+            values = item.get(field)
+            if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+                errors.append(f"绘图表的 {field} 无效 {name}")
+    errors.extend(f"缺少地点绘图资料 {name}" for name in sorted(set(places) - names))
+    errors.extend(f"绘图资料没有匹配的地点 {name}" for name in sorted(names - set(places)))
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser(description="校验内置线路与章节")
     parser.add_argument("--csv", type=Path, help="校验通过后导出基础线路节点和 WGS-84 坐标")
@@ -178,6 +214,7 @@ def main():
         errors += e
         warnings += w
 
+    errors += validate_artwork(places)
     total_km = sum(r["total"] for r in base) / 1000
     refs = sum(len(r["nodes"]) for r in all_routes)
     print(f"线路 {len(base)} 条基础 + {len(chapters)} 条章节 = {len(all_routes)} 条，基础线路合计 {total_km:.1f} km")

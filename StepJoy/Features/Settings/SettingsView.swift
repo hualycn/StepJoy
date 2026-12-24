@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var showCustomGoal = false
     @State private var customGoalText = ""
     @State private var showResetProgress = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 外观主题：与 StepJoyApp 共用同一个 UserDefaults 键，改完立即生效。
     @AppStorage(AppAppearance.storageKey) private var appearanceRawValue = AppAppearance.defaultValue
     /// 系统通知权限被拒时，界面上的开关会"看起来开着但不生效"，需要显式告知用户。
@@ -99,31 +100,33 @@ struct SettingsView: View {
                 }
 
                 Section("外观") {
-                    // 三档并排显示，一眼看全（改成菜单反而多一次点击）。
-                    Picker("主题", selection: appearanceSelection) {
-                        ForEach(AppAppearance.allCases) { option in
-                            Text(option.title).tag(option.rawValue)
-                        }
+                    if typeSize.isAccessibilitySize {
+                        appearancePicker.pickerStyle(.menu)
+                    } else {
+                        appearancePicker.pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("主题外观")
                 }
 
                 if notificationPermissionDenied {
                     Section {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "bell.slash")
-                                .font(.system(size: 20))
-                                .foregroundStyle(Color.themeAccentText)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("系统通知已关闭")
-                                    .font(.themeBody.weight(.semibold))
-                                Text("下面的提醒开关已开启也不会响，请到系统设置里允许「步里」发送通知。")
-                                    .font(.themeFootnote)
-                                    .foregroundStyle(Color.themeSecondaryText)
-                                    .fixedSize(horizontal: false, vertical: true)
+                        let layout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                        layout {
+                            HStack(alignment: .top, spacing: 12) {
+                                Image(systemName: "bell.slash")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(Color.themeAccentText)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("系统通知已关闭")
+                                        .font(.themeBody.weight(.semibold))
+                                    Text("下面的提醒开关已开启也不会响，请到系统设置里允许「步里」发送通知。")
+                                        .font(.themeFootnote)
+                                        .foregroundStyle(Color.themeSecondaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
-                            Spacer(minLength: 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Button {
                                 openSystemSettings()
                             } label: {
@@ -136,6 +139,7 @@ struct SettingsView: View {
                                     .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                 }
@@ -183,6 +187,8 @@ struct SettingsView: View {
                         ScrollView {
                             PrivacyContent()
                                 .padding(20)
+                                .frame(maxWidth: 620)
+                                .frame(maxWidth: .infinity)
                         }
                         .background(Color.themeBackground)
                         .navigationTitle("数据与隐私")
@@ -201,13 +207,17 @@ struct SettingsView: View {
                     }
                 }
             }
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .pagePinnedAction) {
                     Button(action: onDismiss) {
-                        Text("完成").fontWeight(.semibold)
+                        Label("完成", systemImage: "checkmark")
                     }
+                    .accessibilityLabel("完成")
                     .tint(Color.themeAccentText)
                 }
             }
@@ -232,6 +242,15 @@ struct SettingsView: View {
             }
             .task { await refreshNotificationPermission() }
         }
+    }
+
+    private var appearancePicker: some View {
+        Picker("主题", selection: appearanceSelection) {
+            ForEach(AppAppearance.allCases) { option in
+                Text(option.title).tag(option.rawValue)
+            }
+        }
+        .accessibilityLabel("主题外观")
     }
 
     /// 回读系统通知权限：拒绝时要让用户一眼看到"开关不生效"的原因。

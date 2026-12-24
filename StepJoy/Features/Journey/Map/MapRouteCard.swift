@@ -5,8 +5,7 @@
 //  职责：主屏地图卡。展示线路分段折线（未走灰虚线 / 已走主题色实线）+ 虚拟位置（脉冲 + 方向）
 //       + 关键节点标记（起点 / 上一站 / 下一站 / 终点）+ 伙伴标记，支持视角跟随开关与全屏入口。
 //       初始视角把我与伙伴的位置框进主视野（全屏大地图才用整条线路全景）。
-//       标题区只负责"这条线走到哪了"（线路名 + 节点点亮进度 + 线型图例），
-//       里程与百分比由线路页顶部数据卡统一承载，避免同一数字重复出现。
+//       标题区展示节点点亮进度与线型图例。线路名与整体进度由当前旅程卡片展示。
 //       视觉与主屏白卡一致（panel + 圆角 + 极淡投影）。
 //  依赖：Theme、Formatters、NodeDisplayItem、RouteNodeMarker、VirtualPositionMarker、CompanionMarker。
 //  被谁使用：RouteTab（原 MainScreen）。
@@ -20,9 +19,7 @@ import MapKit
 struct MapRouteCard: View {
     /// 线路唯一标识：主屏卡片常驻，切换线路不会重新 onAppear，须据此重置相机视角。
     let routeID: UUID
-    let routeName: String
     let doneDistance: Double
-    let totalDistance: Double
     let coordinates: [(latitude: Double?, longitude: Double?)]
     let nodeDistances: [Double]
     let nodes: [NodeDisplayItem]
@@ -40,12 +37,17 @@ struct MapRouteCard: View {
     let onOpenFullScreen: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pageMetrics) private var pageMetrics
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var isFollowing = true
     /// 上一次自动取景覆盖的范围（含边距）与对应线路；
     /// 相机只在这里记录的范围"不够用"时重取，避免每走几步就微调缩放（地图看起来在呼吸）。
     @State private var framedRect: MKMapRect?
     @State private var framedRouteID: UUID?
+
+    private var mapHeight: CGFloat {
+        min(320, max(176, (pageMetrics.contentWidth - 32) * 0.6))
+    }
 
     // MARK: - 坐标派生
 
@@ -269,10 +271,10 @@ struct MapRouteCard: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(routeName)
+                Text("线路地图")
                     .font(.themeSectionTitle)
                     .foregroundStyle(Color.themePrimaryText)
-                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Button(action: onOpenFullScreen) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -281,22 +283,30 @@ struct MapRouteCard: View {
                         .frame(width: 30, height: 30)
                         .background(Color.themeTrack)
                         .clipShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("全屏查看地图")
             }
 
-            HStack(spacing: 10) {
-                if !nodeProgressText.isEmpty {
-                    Text(nodeProgressText)
-                        .foregroundStyle(Color.themeAccentText)
-                }
-                legend(color: Color.themeAccent, label: "已走", isDashed: false)
-                legend(color: Color.themeSecondaryText.opacity(0.5), label: "未走", isDashed: true)
-                Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { mapDetails }
+                VStack(alignment: .leading, spacing: 6) { mapDetails }
             }
             .font(.themeCaption)
             .foregroundStyle(Color.themeSecondaryText)
+        }
+    }
+
+    @ViewBuilder
+    private var mapDetails: some View {
+        if !nodeProgressText.isEmpty {
+            Text(nodeProgressText).foregroundStyle(Color.themeAccentText)
+        }
+        HStack(spacing: 10) {
+            legend(color: Color.themeAccent, label: "已走", isDashed: false)
+            legend(color: Color.themeSecondaryText.opacity(0.5), label: "未走", isDashed: true)
         }
     }
 
@@ -367,7 +377,7 @@ struct MapRouteCard: View {
                     }
                 }
             }
-            .frame(height: 200)
+            .frame(height: mapHeight)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("线路地图，\(nodeProgressText)。实线为已走路段，虚线为未走路段")
@@ -376,6 +386,9 @@ struct MapRouteCard: View {
             }
             .onChange(of: focusInput) { _, _ in
                 frameMarkersIfNeeded(animated: true)
+            }
+            .onChange(of: cameraPosition.positionedByUser) { _, positionedByUser in
+                if positionedByUser { isFollowing = false }
             }
 
             Button {
@@ -392,6 +405,8 @@ struct MapRouteCard: View {
                     .background(Color.themeCard)
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.08), radius: 6, x: 0, y: 2)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(10)
@@ -409,7 +424,7 @@ struct MapRouteCard: View {
                 .foregroundStyle(Color.themeSecondaryText)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 200)
+        .frame(height: mapHeight)
         .background(Color.themeTrack.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
     }
@@ -428,9 +443,7 @@ private struct DashedLegendLine: Shape {
 #Preview {
     MapRouteCard(
         routeID: UUID(),
-        routeName: "环湖漫游",
         doneDistance: 12000,
-        totalDistance: 60000,
         coordinates: [
             (30.600, 114.300), (30.615, 114.335), (30.585, 114.370),
             (30.555, 114.345), (30.570, 114.310),

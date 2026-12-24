@@ -34,6 +34,9 @@ final class JourneySyncCoordinator {
             let journey = viewModel.journey
             let state = try journey.store.loadState()
             try journey.load()
+            var journal = TravelJournal(context: modelContext)
+            try journal.prepare(at: .now)
+            try TravelLife(context: modelContext).prepare(state: state)
             viewModel.state = state
             return true
         } catch {

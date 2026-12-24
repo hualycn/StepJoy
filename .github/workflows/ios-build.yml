@@ -7,38 +7,58 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IOS_SIMULATOR_VERSION: '27.2'
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate route data
         run: python3 -B support/validate_routes.py
 
-      - name: Select Xcode and iPhone simulator
+      - name: Check SDK and select test devices
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
           xcodebuild -version
           python3 - <<'PY'
           import json, os, subprocess
-          devices = json.loads(subprocess.check_output(
-              ["xcrun", "simctl", "list", "devices", "available", "--json"]
-          ))["devices"]
-          phones = [
-              (tuple(map(int, runtime.split("iOS-")[1].split("-"))), item["name"], item["udid"])
-              for runtime, items in devices.items() if ".iOS-" in runtime
-              for item in items if item["name"].startswith("iPhone")
-          ]
-          version, name, udid = max(phones)
-          print(name, version)
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              print(f"SIMULATOR_ID={udid}", file=env)
+
+          sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], text=True).strip()
+          if tuple(map(int, sdk.split("."))) < (27, 1):
+              raise SystemExit(f"iOS SDK 27.1 or later required, got {sdk}")
+
+          version = os.environ["IOS_SIMULATOR_VERSION"]
+          inventory = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "--json"]))
+          runtime_ids = {
+              runtime["identifier"] for runtime in inventory["runtimes"]
+              if runtime["isAvailable"] and runtime["platform"] == "iOS" and runtime["version"] == version
+          }
+          for name, variable in [("iPhone 17", "IPHONE_SIMULATOR_ID"), ("iPhone Duo", "DUO_SIMULATOR_ID")]:
+              matches = sorted({
+                  device["udid"] for runtime_id in runtime_ids
+                  for device in inventory["devices"].get(runtime_id, [])
+                  if device["isAvailable"] and device["name"] == name
+              })
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected one {name} on iOS {version}, found {len(matches)}: {matches}")
+              print(f"{name} (iOS {version}): {matches[0]}")
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print(f"{variable}={matches[0]}", file=env)
           PY
 
-      - name: Run unit and UI tests
+      - name: Run unit and UI tests on iPhone 17
         run: |
           xcodebuild test -project StepJoy.xcodeproj -scheme StepJoy \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -destination "platform=iOS Simulator,id=$IPHONE_SIMULATOR_ID" \
+            -parallel-testing-enabled NO -derivedDataPath build
+
+      - name: Check system bars and chapter selection on iPhone Duo
+        run: |
+          xcodebuild test -project StepJoy.xcodeproj -scheme StepJoy \
+            -destination "platform=iOS Simulator,id=$DUO_SIMULATOR_ID" \
+            -only-testing:StepJoyUITests/StepJoyUITests/testMenuAndFourTabsInSystemBars \
+            -only-testing:StepJoyUITests/StepJoyUITests/testCompletedJourneySwitchesToIndependentChapter \
             -parallel-testing-enabled NO -derivedDataPath build
 
       - name: Build unsigned release
@@ -46,3 +66,15 @@ jobs:
           xcodebuild build -project StepJoy.xcodeproj -scheme StepJoy \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify app and widget minimum OS
+        run: |
+          app=build/Build/Products/Release-iphoneos/StepJoy.app
+          for info in "$app/Info.plist" "$app/PlugIns/StepJoyWidget.appex/Info.plist"; do
+            minimum_os=$(plutil -extract MinimumOSVersion raw -o - "$info")
+            if [[ "$minimum_os" != 17.6 ]]; then
+              echo "Expected MinimumOSVersion 17.6 in $info, got $minimum_os"
+              exit 1
+            fi
+            echo "$info: MinimumOSVersion $minimum_os"
+          done

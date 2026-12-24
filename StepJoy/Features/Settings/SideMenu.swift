@@ -112,16 +112,19 @@ struct SideMenuSheetView: View {
                             }
                         }
                         .padding(20)
+                        .frame(maxWidth: 620)
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }
             .navigationTitle(sheet.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .pagePinnedAction) {
                     Button(action: { dismiss() }) {
-                        Text("完成").fontWeight(.semibold)
+                        Label("完成", systemImage: "checkmark")
                     }
+                    .accessibilityLabel("完成")
                     .tint(Color.themeAccentText)
                 }
             }
@@ -190,7 +193,7 @@ private struct HelpContent: View {
             InfoEntry(icon: "sparkles", title: "首次安装为什么从 0 开始？",
                       detail: "线路从选定时开始累计。首页的今日数据与近 7 天记录来自「健康」，可能包括选线之前的运动。"),
             InfoEntry(icon: "internaldrive", title: "数据会上传吗？",
-                      detail: "不会。没有账号、没有后端，所有数据只存在这台设备上；删除 App 即清除全部数据。"),
+                      detail: "不会。步里没有账号或后台服务。删除 App 会清除应用数据，手动保存到系统相册的明信片仍会保留。"),
         ]),
         HelpGroup(title: "线路与进度", entries: [
             InfoEntry(icon: "arrow.triangle.swap", title: "换一条线路，原来的进度会带过去吗？",
@@ -200,11 +203,29 @@ private struct HelpContent: View {
             InfoEntry(icon: "calendar", title: "很久没打开 App 会怎样？",
                       detail: "下次打开时会把这段时间的数据补记到当时选中的那条线路上；如果当时没有选中线路，这段时间不计入任何线路。"),
             InfoEntry(icon: "arrow.counterclockwise", title: "重置进度会影响伙伴吗？",
-                      detail: "重置只清零当前线路上你的累计步数和距离。伙伴位置、日记和其他线路会保留。"),
+                      detail: "重置只清零当前线路上你的累计步数和距离。伙伴位置、旅行日记、手账和其他线路会保留。"),
             InfoEntry(icon: "mappin.and.ellipse", title: "线路里的「节点」是什么？",
                       detail: "是线路上可以点亮的里程碑（城市、景点、垭口等）。走到该节点的里程就会点亮它，并弹出庆祝动画。"),
         ]),
+        HelpGroup(title: "旅行手账", entries: [
+            InfoEntry(icon: "sunrise", title: "今天想少走一点，怎么改目标？",
+                      detail: "在首页展开「晨间旅行计划」，选择轻松、日常或挑战。计划仅在当天生效，次日恢复设置中的常规目标。"),
+            InfoEntry(icon: "trophy", title: "周挑战和成就章怎么获得？",
+                      detail: "周一开始，完成三项挑战中的两项即可获得周章，全部完成加金星。累计旅行里程达到新档位也会盖章。重置线路会保留这些成就。"),
+            InfoEntry(icon: "map", title: "足迹地图和旅行报告在哪里？",
+                      detail: "在手账顶部点「足迹地图」查看虚拟线路和已到地点。点「旅行报告」切换月报和年报，点「沿途故事」选择或回看故事结局。"),
+            InfoEntry(icon: "square.and.arrow.down", title: "怎么把明信片保存到相册？",
+                      detail: "打开明信片，点「保存到相册」。请允许步里添加照片。保存的卡面包含虚拟地点和日期，不含步数、里程和达标信息。"),
+            InfoEntry(icon: "photo", title: "如何查看沿途风景？",
+                      detail: "选好线路后，点首页的风景图或手账里的「沿途风景」，就能切换晨光、白昼、日落和星夜。插画在手机上绘制，离线也能看。"),
+            InfoEntry(icon: "envelope", title: "今天为什么没收到明信片？",
+                      detail: "当天有新距离记入线路才会收到明信片。只有步数时不会发卡。同一天换线也只收一张，点开卡片能看到各线路的里程。"),
+            InfoEntry(icon: "seal", title: "在哪里查看印章？",
+                      detail: "在「手账」里点「旅行护照」。走到沿途地点可以盖章，走完全线或章节还能得到完赛章。打开印章或明信片，点爱心即可收藏。"),
+        ]),
         HelpGroup(title: "同行伙伴", entries: [
+            InfoEntry(icon: "heart", title: "怎样提升亲密度？",
+                      detail: "每天首次摸头或打招呼加 1 点。一起前进加 5 点，当天步数达标再加 3 点。完成周挑战可加 10 点。两位伙伴共享等级，各自保留穿搭与来信。"),
             InfoEntry(icon: "pawprint", title: "伙伴的每日强度能改吗？",
                       detail: "可以。伙伴页点「更换」，可选 3k / 6k / 10k / 15k 四档预设，也可以自定义 500–60000 步/天。"),
             InfoEntry(icon: "figure.walk.arrival", title: "影子模式是什么？",
@@ -212,7 +233,7 @@ private struct HelpContent: View {
             InfoEntry(icon: "arrow.up.arrow.down", title: "伙伴跑到我前面了怎么办？",
                       detail: "伙伴按每天固定强度推进，你走得少它就会领先。可以调低强度，或在伙伴页的「调整伙伴位置」里让它回到起点、与你平齐。"),
             InfoEntry(icon: "questionmark.circle", title: "怎么换伙伴、换线路？",
-                      detail: "在伙伴页更换形象，同一线路上的位置会保留。切换线路后伙伴暂停原线路，切回来从原位置继续。"),
+                      detail: "在伙伴页更换形象，同一线路上的位置会保留。在线路页顶部卡片点「切换线路」，完赛后点「开启新旅程」。伙伴会在原线路暂停，切回来从原位置继续。"),
         ]),
         HelpGroup(title: "其他", entries: [
             InfoEntry(icon: "iphone.and.arrow.forward", title: "换手机能带走进度吗？",
@@ -336,6 +357,7 @@ private struct FeatureGuideContent: View {
         InfoEntry(icon: "arrow.triangle.swap", title: "多条线路", detail: "随时切换线路，每条线路独立保存进度，互不影响。"),
         InfoEntry(icon: "pawprint", title: "同行伙伴", detail: "选一位虚拟伙伴一起走同一条线路：它按固定节奏或你昨天的步数前进，超越与被超越都会记进旅行日记。"),
         InfoEntry(icon: "book", title: "旅行日记", detail: "伙伴会在到达新节点、超越或被超越时写下旅途记录，可随时翻看或删除。"),
+        InfoEntry(icon: "book.closed", title: "旅行手账", detail: "参与周挑战和沿途故事，查看足迹、月报与年报，在旅行护照里收集地点章、完赛章和成就章。"),
         InfoEntry(icon: "arrow.clockwise", title: "自动同步", detail: "打开 App、回到前台、下拉刷新或收到系统健康数据更新时同步。"),
         InfoEntry(icon: "party.popper", title: "节点庆祝", detail: "抵达节点或路段推进时，弹出庆祝动画为你加油。"),
     ]
@@ -365,6 +387,8 @@ struct PrivacyContent: View {
         InfoEntry(icon: "internaldrive", title: "本地存储", detail: "线路进度与应用设置仅保存在本机，无账号、无后端。"),
         InfoEntry(icon: "hand.raised", title: "绝不上传", detail: "数据保存在本机。步里不保存原始健康样本，也不上传健康数据。"),
         InfoEntry(icon: "internaldrive", title: "本地记录", detail: "步里保存每日汇总、选线时段、同步位置、线路进度、伙伴和日记，用于计算进度和展示趋势。"),
+        InfoEntry(icon: "book.closed", title: "旅行手账", detail: "旅行记录、挑战、互动、装扮、来信和故事选择保存在本机。足迹地图只使用虚拟线路的坐标。"),
+        InfoEntry(icon: "photo", title: "添加照片", detail: "点「保存到相册」时才请求添加权限。步里不会读取已有照片。相册中的副本由系统管理，可能按你的照片设置同步。"),
         InfoEntry(icon: "square.grid.2x2", title: "桌面和锁屏", detail: "步里与自己的组件共享汇总快照和显示设置。你可以在「组件说明」里隐藏锁屏上的具体步数。"),
         InfoEntry(icon: "gearshape", title: "权限管理", detail: "可随时在 系统设置 → 隐私与安全性 → 健康 → 步里 中开启或关闭授权。"),
     ]

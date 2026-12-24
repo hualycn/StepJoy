@@ -9,7 +9,7 @@ import UserNotifications
 @MainActor
 protocol NotificationScheduling {
     func requestAuthorization()
-    func reschedule(goal: Int, today: Int, yesterday: Int?)
+    func reschedule(goal: Int, standardGoal: Int, today: Int, yesterday: Int?)
     func reconcile(goal: Int, today: Int)
     func sendInstantNotification(type: NotificationType, body: String)
 }
@@ -47,7 +47,7 @@ struct ReminderPlan {
         return result
     }
 
-    func reminders(goal: Int, today: Int, yesterday: Int?, enabled: (NotificationType) -> Bool) -> [Reminder] {
+    func reminders(goal: Int, standardGoal: Int? = nil, today: Int, yesterday: Int?, enabled: (NotificationType) -> Bool) -> [Reminder] {
         var result: [Reminder] = []
         func daily(_ type: NotificationType, hour: Int, message: String) {
             guard enabled(type) else { return }
@@ -70,10 +70,11 @@ struct ReminderPlan {
                      date: calendar.date(bySettingHour: 12, minute: 30, second: 0, of: day),
                      message: "起来走两步？线路上还有很多风景等着你。")
             }
+            let dayGoal = calendar.isDate(day, inSameDayAs: now) ? goal : (standardGoal ?? goal)
             if today < goal || !calendar.isDate(day, inSameDayAs: now) {
                 once(.eveningGoal, id: identifier(.eveningGoal, day: day),
                      date: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day),
-                     message: "今天走了多少步了？打开看看离 \(goal) 步的目标还有多远，加油！")
+                     message: "今天走了多少步了？打开看看离 \(dayGoal) 步的目标还有多远，加油！")
             }
         }
         return result
@@ -91,10 +92,10 @@ final class NotificationScheduler: NSObject, NotificationScheduling, UNUserNotif
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    func reschedule(goal: Int, today: Int, yesterday: Int?) {
+    func reschedule(goal: Int, standardGoal: Int, today: Int, yesterday: Int?) {
         let plan = ReminderPlan(now: .now)
         center.removePendingNotificationRequests(withIdentifiers: plan.scheduledIDs)
-        for item in plan.reminders(goal: goal, today: today, yesterday: yesterday, enabled: { $0.isEnabled }) {
+        for item in plan.reminders(goal: goal, standardGoal: standardGoal, today: today, yesterday: yesterday, enabled: { $0.isEnabled }) {
             let trigger = UNCalendarNotificationTrigger(dateMatching: item.date, repeats: item.repeating)
             add(item.type, id: item.id, body: item.body, trigger: trigger)
         }

@@ -63,6 +63,7 @@ struct OvertakeOverlay: View {
             .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
             .scaleEffect(scale)
             .opacity(opacity)
+            .inVisiblePane()
         }
         // 让遮罩层成为无障碍焦点，避免 VoiceOver 读到下层内容。
         .accessibilityElement(children: .ignore)

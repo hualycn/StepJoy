@@ -3,25 +3,28 @@
 //  StepJoy
 //
 //  职责：「当前路段」的共享视图——两端节点方框 + 段内进度条（含已走/百分比/剩余标注）。
-//       首页与线路页都要展示同一段路，之前两处各写一份实现，容易随时间走样。
 //  依赖：Theme、Formatters、SegmentDisplayItem。
-//  被谁使用：HomeTab（首页当前路段卡）、RouteTab（线路页当前路段卡）。
+//  被谁使用：RouteTab（线路页当前路段卡）。
 //
 
 import SwiftUI
 
-/// 两端节点方框：左 = 上一个已到达节点，右 = 下一个目标节点。
+/// 先展示上一个已到达节点，再展示目标节点。窄栏和大字号时上下排列。
 struct SegmentEndpoints: View {
     let segment: SegmentDisplayItem
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.pageMetrics) private var metrics
 
     var body: some View {
-        HStack(spacing: 8) {
+        let stack = typeSize >= .xxLarge || metrics.contentWidth < 330
+        let layout = stack ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             endpointBox(
                 node: segment.from,
                 caption: segment.from.status == .completed ? "已到达" : "起点"
             )
 
-            Image(systemName: "arrow.right")
+            Image(systemName: stack ? "arrow.down" : "arrow.right")
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(Color.themeAccentText)
                 .accessibilityHidden(true)
@@ -42,8 +45,8 @@ struct SegmentEndpoints: View {
                 Text(node.name)
                     .font(.themeBody.weight(.semibold))
                     .foregroundStyle(Color.themePrimaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text("\(caption) · \(Formatters.kilometersRounded(node.distanceFromStart)) km")
                 .font(.themeCaption)
@@ -66,16 +69,26 @@ struct SegmentProgress: View {
     let segment: SegmentDisplayItem
 
     var body: some View {
+        let covered = Text("已走 \(Formatters.distance(segment.covered))")
+        let percent = Text("\(Int(segment.percent))%")
+        let remaining = Text("剩余 \(Formatters.distance(segment.remaining))")
         VStack(spacing: 6) {
             ProgressTrack(progress: segment.percent / 100, height: 8)
 
-            HStack {
-                Text("已走 \(Formatters.distance(segment.covered))")
-                Spacer()
-                Text("剩余 \(Formatters.distance(segment.remaining))")
-            }
-            .overlay {
-                Text("\(Int(segment.percent))%")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    covered
+                    Spacer(minLength: 0)
+                    percent
+                    Spacer(minLength: 0)
+                    remaining
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    covered
+                    percent
+                    remaining
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.themeCaption)
             .foregroundStyle(Color.themeSecondaryText)

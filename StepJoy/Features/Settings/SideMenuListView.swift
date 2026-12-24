@@ -61,15 +61,18 @@ struct SideMenuListView: View {
             .listStyle(.insetGrouped)
             // 菜单页统一白底：整页（含行与分隔）就是白色，不再出现"淡橙底 + 白卡"的两层底色。
             .scrollContentBackground(.hidden)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
             // 用 themeCard 而不是 Color.white：浅色下就是白色，深色下自动落到深色面板，不会白底白字。
             .background(Color.themeCard)
             .navigationTitle("菜单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .pagePinnedAction) {
                     Button(action: onDismiss) {
-                        Text("完成").fontWeight(.semibold)
+                        Label("完成", systemImage: "checkmark")
                     }
+                    .accessibilityLabel("完成")
                     .tint(Color.themeAccentText)
                 }
             }

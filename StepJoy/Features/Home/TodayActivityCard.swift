@@ -10,51 +10,42 @@ struct TodayActivityCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("今日步数").font(.themeSectionTitle)
-                Spacer(minLength: 8)
-                Button(action: onOpenSettings) {
-                    HStack(spacing: 4) {
-                        Text("目标 \(Formatters.steps(model.dailyStepGoal)) 步")
-                            .font(.themeFootnote)
-                            .foregroundStyle(Color.themeSecondaryText)
-                        Image(systemName: "pencil")
-                            .font(.themeCaption)
-                            .foregroundStyle(Color.themeAccentText)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text("今日步数").font(.themeSectionTitle).fixedSize()
+                    Spacer(minLength: 8)
+                    goalButton.fixedSize()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("修改每日步数目标")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("今日步数").font(.themeSectionTitle)
+                    goalButton
+                }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(displayTodaySteps)
-                    .font(.themeMetricLarge)
-                    .foregroundStyle(Color.themePrimaryText)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                Text("步")
-                    .font(.themeFootnote)
-                    .foregroundStyle(Color.themeSecondaryText)
-                Spacer(minLength: 8)
-                Text(goalRemainingValue)
-                    .font(.themeBody.weight(.semibold))
-                    .foregroundStyle(model.goalReached ? Color.themeLeadGreen : Color.themeSecondaryText)
-                    .monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    todayTotal.fixedSize()
+                    Spacer(minLength: 8)
+                    goalRemaining.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    todayTotal
+                    goalRemaining
+                }
             }
 
             goalProgressBar
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(secondaryMetricsText)
-                    .font(.themeCaption)
-                    .foregroundStyle(Color.themeSecondaryText)
-                    .monospacedDigit()
-                Spacer(minLength: 8)
-                Text(syncTimeText)
-                    .font(.themeCaption)
-                    .foregroundStyle(Color.themeTertiaryText)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    secondaryMetrics.fixedSize()
+                    Spacer(minLength: 8)
+                    syncTime.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    secondaryMetrics
+                    syncTime
+                }
             }
 
             if !model.isLoading, model.todaySteps > 0, model.todayDistance < 1 {
@@ -73,6 +64,55 @@ struct TodayActivityCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.themeCard)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+    }
+
+    private var goalButton: some View {
+        Button(action: onOpenSettings) {
+            HStack(spacing: 4) {
+                Text("目标 \(Formatters.steps(model.dailyStepGoal)) 步")
+                    .font(.themeFootnote)
+                    .foregroundStyle(Color.themeSecondaryText)
+                Image(systemName: "pencil")
+                    .font(.themeCaption)
+                    .foregroundStyle(Color.themeAccentText)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("修改每日步数目标")
+    }
+
+    private var todayTotal: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(displayTodaySteps)
+                .font(.themeMetricLarge)
+                .foregroundStyle(Color.themePrimaryText)
+                .monospacedDigit()
+            Text("步")
+                .font(.themeFootnote)
+                .foregroundStyle(Color.themeSecondaryText)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var goalRemaining: some View {
+        Text(goalRemainingValue)
+            .font(.themeBody.weight(.semibold))
+            .foregroundStyle(model.goalReached ? Color.themeLeadGreen : Color.themeSecondaryText)
+            .monospacedDigit()
+    }
+
+    private var secondaryMetrics: some View {
+        Text(secondaryMetricsText)
+            .font(.themeCaption)
+            .foregroundStyle(Color.themeSecondaryText)
+            .monospacedDigit()
+    }
+
+    private var syncTime: some View {
+        Text(syncTimeText)
+            .font(.themeCaption)
+            .foregroundStyle(Color.themeTertiaryText)
     }
 
     private var goalProgressBar: some View {

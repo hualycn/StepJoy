@@ -14,6 +14,7 @@ struct CompanionPositionSheet: View {
     @State private var selectedPreset: PositionPreset? = nil
     /// 预设被点击时落到的里程：用于判断预设是否仍然生效（拖动后自动失效）。
     @State private var appliedPresetDistance: Double? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum PositionPreset: String, CaseIterable {
         case backToStart
@@ -59,7 +60,10 @@ struct CompanionPositionSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("当前位置")
                             .font(.themeSectionTitle)
-                        HStack {
+                        let distances = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                            : AnyLayout(HStackLayout())
+                        distances {
                             Text("\(Formatters.kilometers(adjustedDistance)) km")
                                 .font(.themeMetricLarge)
                                 .foregroundStyle(Color.themeCompanionMarker)
@@ -177,19 +181,24 @@ struct CompanionPositionSheet: View {
 
                 }
                 .padding(20)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
             .safeAreaInset(edge: .bottom) {
                 Button("确认调整") { onConfirm(adjustedDistance) }
                     .buttonStyle(PrimaryActionStyle())
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
+                    .frame(maxWidth: 580)
+                    .frame(maxWidth: .infinity)
                     .background(.bar)
             }
             .navigationTitle("调整伙伴位置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { onCancel() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(action: onCancel) { Label("取消", systemImage: "xmark") }
+                        .accessibilityLabel("取消")
                 }
             }
         }

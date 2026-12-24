@@ -43,43 +43,70 @@ struct OnboardingFlow: View {
     @State private var selectedCompanion: Companion?
     @State private var showCompanionPicker = false
     @State private var isRequestingAuthorization = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var stepCount: Int { Step.allCases.count }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                stepIndicator
-                Group {
-                    switch step {
-                    case .welcome:
-                        welcomeStep
-                    case .healthAuthorization:
-                        healthAuthorizationStep
-                    case .routeSelection:
-                        routeSelectionStep
-                    case .companionSelection:
-                        companionSelectionStep
-                    case .ready:
-                        readyStep
+            GeometryReader { geometry in
+                let inlineRouteActions = geometry.size.height < 300 && typeSize.isAccessibilitySize
+                ScrollView {
+                    VStack(spacing: 0) {
+                        stepIndicator
+                        switch step {
+                        case .welcome:
+                            welcomeStep
+                        case .healthAuthorization:
+                            healthAuthorizationStep
+                        case .routeSelection:
+                            routeSelectionStep(inlineActions: inlineRouteActions)
+                        case .companionSelection:
+                            companionSelectionStep
+                        case .ready:
+                            readyStep
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity, minHeight: step == .routeSelection ? 0 : geometry.size.height,
+                           alignment: .top)
+                }
+                .id(step)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if step == .routeSelection && !inlineRouteActions {
+                        routeSelectionActions
+                            .frame(maxWidth: 560)
+                            .frame(maxWidth: .infinity)
+                            .background(.bar)
                     }
                 }
             }
+            .inVisiblePane()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if let previous = Step(rawValue: step.rawValue - 1) {
                         Button {
                             withAnimation(.easeInOut(duration: 0.2)) { step = previous }
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 17, weight: .semibold))
-                        }
+                        } label: { Label("上一步", systemImage: "chevron.left") }
                         .accessibilityLabel("上一步")
                         .disabled(isRequestingAuthorization)
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showCompanionPicker) {
+            CompanionPickerSheet(
+                yesterdaySteps: yesterdaySteps,
+                onSelect: { companion in
+                    showCompanionPicker = false
+                    selectedCompanion = companion
+                    withAnimation(.easeInOut(duration: 0.2)) { step = .ready }
+                },
+                onCancel: { showCompanionPicker = false }
+            )
+            .appAppearance()
         }
     }
 
@@ -126,7 +153,7 @@ struct OnboardingFlow: View {
             }
             .buttonStyle(PrimaryActionStyle())
             .padding(.horizontal, 40)
-            .padding(.bottom, 40)
+            .padding(.bottom, 24)
         }
     }
 
@@ -148,6 +175,7 @@ struct OnboardingFlow: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
             .background(Color.themeCard)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
             .padding(.horizontal, 24)
@@ -183,7 +211,7 @@ struct OnboardingFlow: View {
                     .foregroundStyle(Color.themeSecondaryText)
             }
             .disabled(isRequestingAuthorization)
-            .padding(.bottom, 40)
+            .padding(.bottom, 24)
         }
     }
 
@@ -205,7 +233,7 @@ struct OnboardingFlow: View {
     /// 线路库分组（与「选择线路」弹层共用同一套分组）：长线路的章节聚合在父线路卡片内并按章序排列。
     private var routeLibrary: RouteLibrary { RouteLibrary(routes: routes) }
 
-    private var routeSelectionStep: some View {
+    private func routeSelectionStep(inlineActions: Bool) -> some View {
         VStack(spacing: 16) {
             Text("选择一条线路")
                 .font(.themePageTitle)
@@ -219,27 +247,31 @@ struct OnboardingFlow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(routeLibrary.sections) { section in
-                        VStack(alignment: .leading, spacing: 10) {
-                            sectionLabel(section.difficulty)
-                            ForEach(section.items) { item in
-                                routeCard(item)
-                            }
+            if inlineActions { routeSelectionActions }
+
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(routeLibrary.sections) { section in
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionLabel(section.difficulty)
+                        ForEach(section.items) { item in
+                            routeCard(item)
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
             }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
+    }
 
+    private var routeSelectionActions: some View {
+        VStack(spacing: 10) {
             Button(action: { step = .companionSelection }) {
                 Text("下一步")
             }
             .buttonStyle(PrimaryActionStyle())
             .disabled(selectedRoute == nil)
-            .padding(.horizontal, 40)
 
             // 允许跳过：与首页"还没有选择线路"的空状态形成可解释的路径。
             Button(action: {
@@ -250,8 +282,9 @@ struct OnboardingFlow: View {
                     .font(.themeBody)
                     .foregroundStyle(Color.themeSecondaryText)
             }
-            .padding(.bottom, 40)
         }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
     }
 
     // MARK: - Step 3: 选择伙伴
@@ -288,19 +321,7 @@ struct OnboardingFlow: View {
             }
             Spacer()
         }
-        .padding(.bottom, 40)
-        .sheet(isPresented: $showCompanionPicker) {
-            CompanionPickerSheet(
-                yesterdaySteps: yesterdaySteps,
-                onSelect: { companion in
-                    showCompanionPicker = false
-                    selectedCompanion = companion
-                    withAnimation(.easeInOut(duration: 0.2)) { step = .ready }
-                },
-                onCancel: { showCompanionPicker = false }
-            )
-            .appAppearance()
-        }
+        .padding(.bottom, 24)
     }
 
     private func sectionLabel(_ difficulty: RouteDifficulty) -> some View {
@@ -342,8 +363,7 @@ struct OnboardingFlow: View {
                     Text(isChapter ? route.chapterTitle : route.name)
                         .font(isChapter ? .themeBody.weight(.semibold) : .themeSectionTitle)
                         .foregroundStyle(Color.themePrimaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(caption(for: route, isChapter: isChapter, chapterCount: chapterCount))
                         .font(.themeFootnote)
                         .foregroundStyle(Color.themeSecondaryText)
@@ -458,6 +478,7 @@ struct OnboardingFlow: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
             .background(Color.themeCard)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.option))
             .padding(.horizontal, 24)
@@ -489,7 +510,7 @@ struct OnboardingFlow: View {
                 }
             }
         }
-        .padding(.bottom, 40)
+        .padding(.bottom, 24)
     }
 
     /// 收口页的选择摘要：一行线路、一行伙伴，让用户确认"刚才选的东西生效了"。
@@ -536,14 +557,12 @@ struct OnboardingFlow: View {
                 Text(title)
                     .font(.themeBody.weight(.semibold))
                     .foregroundStyle(Color.themePrimaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
                 Text(detail)
                     .font(.themeFootnote)
                     .foregroundStyle(Color.themeSecondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)

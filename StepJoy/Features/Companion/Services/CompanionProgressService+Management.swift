@@ -67,6 +67,7 @@ extension CompanionProgressService {
             companion.isActive = false
         }
         target.isActive = true
+        if appState?.firstCompanionAt == nil { appState?.firstCompanionAt = now }
         appState?.currentCompanion = target
         context.saveAndLog()
         return target

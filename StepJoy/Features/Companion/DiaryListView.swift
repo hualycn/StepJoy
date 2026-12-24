@@ -29,7 +29,13 @@ struct DiaryListView: View {
         NavigationStack {
             Group {
                 if diaries.isEmpty {
-                    emptyState
+                    ScrollView {
+                        emptyState
+                            .padding(24)
+                            .frame(maxWidth: 440)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .defaultScrollAnchor(.center)
                 } else {
                     List {
                         ForEach(diaries) { diary in
@@ -47,11 +53,14 @@ struct DiaryListView: View {
                     .listStyle(.plain)
                 }
             }
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
             .navigationTitle("旅行日记")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .pagePinnedAction) {
+                    Button { dismiss() } label: { Label("完成", systemImage: "checkmark") }
+                        .accessibilityLabel("完成")
                 }
             }
             .alert("删除日记", isPresented: $showDeleteConfirm) {
@@ -108,6 +117,6 @@ struct DiaryListView: View {
                 .font(.themeBody)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .multilineTextAlignment(.center)
     }
 }

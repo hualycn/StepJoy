@@ -4,9 +4,8 @@
 //
 //  职责：验证首页励志语录的内容约束与每日选取逻辑。
 //
-//  为什么长这样的测试：首页标题是 20pt 粗体、右侧还要留 40pt 菜单按钮，
-//  句子一长就会折行、挤压版式，所以"单条字数上限"写成了测试而不是注释；
-//  而"同一天不跳字"是随机语录最容易踩的坑（标题会随步数同步频繁重算）。
+//  限制语录长度，让首页问候区在常规字号下保持紧凑。
+//  步数同步会让首页频繁重绘，同一天内应保持同一句语录。
 //  依赖：DailyQuote。
 //  被谁使用：单元测试。
 //
@@ -53,7 +52,7 @@ final class DailyQuoteTests: XCTestCase {
         }
     }
 
-    /// 最长的一条也必须落在"两行以内"的预算里：一行约 15 字，两行 30 字。
+    /// 按小屏常规字号每行约 15 字估算，最长的语录也应能在两行内读完。
     func testLongestQuoteStillFitsTwoLines() {
         let longest = DailyQuote.all.map(\.count).max() ?? 0
         XCTAssertLessThanOrEqual(longest, DailyQuote.maxLength)

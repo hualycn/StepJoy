@@ -96,6 +96,7 @@ final class Companion {
     var dailySteps: Int
     var isActive: Bool
     var createdAt: Date
+    var outfit = "plain"
 
     @Relationship(deleteRule: .cascade, inverse: \CompanionRouteProgress.companion)
     var progresses: [CompanionRouteProgress]

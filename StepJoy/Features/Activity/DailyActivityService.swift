@@ -128,6 +128,25 @@ final class DailyActivityService {
     }
 
 
+    // 迟到的运动也可能早于七日图。只重查发生变化的自然日，不估算缺失值。
+    func refreshTravelDays() async throws -> [DailyStepRecord] {
+        let request = FetchDescriptor<TravelDay>(predicate: #Predicate { $0.needsActivity })
+        let pending = try modelContext.fetch(request)
+        let calendar = Calendar.current
+        var refreshed: [DailyStepRecord] = []
+        for item in pending {
+            try Task.checkCancellation()
+            guard let day = TravelCalendar.date(item.day, local: true),
+                  let snapshot = await fetchDailySnapshot(for: day, calendar: calendar) else { continue }
+            let record = DailyStepRecord(date: day, steps: snapshot.steps, distance: snapshot.distance)
+            refreshed.append(record)
+            if let index = weeklyData.firstIndex(where: { calendar.isDate($0.date, inSameDayAs: day) }) {
+                weeklyData[index] = record
+            }
+        }
+        return refreshed
+    }
+
     private func refreshHistoryIfNeeded(force: Bool) async {
         let today = Calendar.current.startOfDay(for: .now)
         let dayChanged = lastWeeklyDay != today

@@ -11,7 +11,7 @@ struct HomeViewModel {
 
     var route: Route? { main.journey.currentRoute }
     var segment: SegmentDisplayItem? { main.journey.segment }
-    var dailyStepGoal: Int { main.state?.dailyStepGoal ?? 6000 }
+    var dailyStepGoal: Int { main.state?.effectiveGoal() ?? 6000 }
     var todaySteps: Int { main.activity.todaySteps }
     var todayDistance: Double { main.activity.todayDistance }
     var todayDataFresh: Bool { main.activity.hasFreshTodayData }

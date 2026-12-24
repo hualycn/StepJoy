@@ -54,16 +54,18 @@ final class HealthKitManager: HealthDataProvider {
         let steps = try await changes(.stepCount, from: from, data: anchor.steps)
         let distance = try await changes(.distanceWalkingRunning, from: from, data: anchor.distance)
         return HealthChanges(startDates: steps.dates.union(distance.dates),
-                             anchor: HealthSyncAnchor(steps: steps.anchor, distance: distance.anchor))
+                             anchor: HealthSyncAnchor(steps: steps.anchor, distance: distance.anchor),
+                             distanceDates: distance.positiveDates)
     }
 
     private func changes(_ type: HKQuantityTypeIdentifier, from: Date, data: Data?) async throws
-        -> (dates: Set<Date>, anchor: Data) {
+        -> (dates: Set<Date>, anchor: Data, positiveDates: Set<Date>) {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: nil, options: .strictStartDate)
         let sample = HKSamplePredicate.quantitySample(type: HKQuantityType(type), predicate: predicate)
         var cursor = data.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0) }
         var canRetry = cursor != nil
         var dates = Set<Date>()
+        var positiveDates = Set<Date>()
         let limit = 1000
         while true {
             try Task.checkCancellation()
@@ -71,9 +73,14 @@ final class HealthKitManager: HealthDataProvider {
             do {
                 let page = try await query.result(for: store)
                 dates.formUnion(page.addedSamples.map(\.startDate))
+                if type == .distanceWalkingRunning {
+                    for sample in page.addedSamples where sample.quantity.doubleValue(for: .meter()) > 0 {
+                        positiveDates.insert(sample.startDate)
+                    }
+                }
                 if page.addedSamples.count + page.deletedObjects.count < limit {
                     return (dates, try NSKeyedArchiver.archivedData(withRootObject: page.newAnchor,
-                                                                   requiringSecureCoding: true))
+                                                                   requiringSecureCoding: true), positiveDates)
                 }
                 guard page.newAnchor != cursor else { throw HealthError.unknown }
                 cursor = page.newAnchor
@@ -81,6 +88,7 @@ final class HealthKitManager: HealthDataProvider {
                 canRetry = false
                 cursor = nil
                 dates.removeAll()
+                positiveDates.removeAll()
             } catch {
                 throw Self.mapHealthError(error)
             }

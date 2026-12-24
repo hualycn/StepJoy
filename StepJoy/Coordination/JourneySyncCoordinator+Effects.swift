@@ -38,6 +38,10 @@ extension JourneySyncCoordinator {
         settleCompanionProgress()
         checkCompanionNodeProgress()
         let overtakeEvent = detectOvertakeAndGenerateDiary()
+        do {
+            let extra = try await viewModel.activity.refreshTravelDays()
+            settleTravelLife(refreshed: extra)
+        } catch { viewModel.report(error) }
         reconcileNotificationsWithCurrentSteps()
         let isMilestone = overtakeEvent != nil
             || viewModel.journey.celebrations.celebratedNode != nil
@@ -63,7 +67,7 @@ extension JourneySyncCoordinator {
     @discardableResult
     func activateCompanion(_ candidate: Companion) -> Companion {
         let companions = (try? modelContext.fetch(FetchDescriptor<Companion>())) ?? []
-        return companionService.activate(
+        let activated = companionService.activate(
             candidate: candidate,
             existingCompanions: companions,
             appState: appState,
@@ -71,8 +75,17 @@ extension JourneySyncCoordinator {
             route: currentRoute,
             userStepsForDay: { day in self.userSteps(on: day) }
         )
+        settleTravelLife()
+        return activated
     }
 
+    func settleTravelLife(refreshed: [DailyStepRecord] = []) {
+        guard let state = appState else { return }
+        do {
+            try TravelLife(context: modelContext).settle(state: state, snapshots: viewModel.activity.weeklyData,
+                                                       refreshed: refreshed)
+        } catch { viewModel.report(error) }
+    }
 
     func prepareCompanionStepDataIfNeeded() async {
         guard let companion = currentCompanion, companion.mode == .shadow, let route = currentRoute else { return }
@@ -113,7 +126,7 @@ extension JourneySyncCoordinator {
     }
 
     private func reconcileNotificationsWithCurrentSteps() {
-        companionService.notifications?.reconcile(goal: appState?.dailyStepGoal ?? 6000,
+        companionService.notifications?.reconcile(goal: appState?.effectiveGoal() ?? 6000,
                                                   today: viewModel.activity.todaySteps)
     }
 
@@ -122,7 +135,8 @@ extension JourneySyncCoordinator {
             now: now,
             healthReadAt: viewModel.activity.todayReadAt,
             isAuthorized: !viewModel.authorizationDenied,
-            dailyStepGoal: appState?.dailyStepGoal ?? 6000,
+            dailyStepGoal: appState?.effectiveGoal(on: now) ?? 6000,
+            standardGoal: appState?.dailyStepGoal,
             todaySteps: viewModel.activity.todaySteps,
             todayDistance: viewModel.activity.todayDistance,
             todayCalories: viewModel.activity.todayCalories,
@@ -176,10 +190,22 @@ extension JourneySyncCoordinator {
         refreshWidgets(force: true)
     }
 
+    func choosePlan(_ plan: MorningPlan?) {
+        guard let state = appState else { return }
+        state.planDay = plan == nil ? nil : TravelEntry.dayString(.now)
+        state.planGoal = plan?.goal(state.dailyStepGoal)
+        do {
+            try TravelLife(context: modelContext).settle(state: state, snapshots: viewModel.activity.weeklyData)
+            scheduleNotifications()
+            refreshWidgets(force: true)
+        } catch { viewModel.report(error) }
+    }
+
     func changeGoal(_ goal: Int) {
         appState?.dailyStepGoal = goal
         do {
             try modelContext.save()
+            settleTravelLife()
             scheduleNotifications()
             refreshWidgets(force: true)
         } catch {
@@ -191,7 +217,8 @@ extension JourneySyncCoordinator {
     func scheduleNotifications() {
         guard let scheduler = companionService.notifications else { return }
         scheduler.requestAuthorization()
-        scheduler.reschedule(goal: appState?.dailyStepGoal ?? 6000, today: viewModel.activity.todaySteps,
+        scheduler.reschedule(goal: appState?.effectiveGoal() ?? 6000, standardGoal: appState?.dailyStepGoal ?? 6000,
+                             today: viewModel.activity.todaySteps,
                              yesterday: viewModel.activity.yesterdaySteps)
     }
 }

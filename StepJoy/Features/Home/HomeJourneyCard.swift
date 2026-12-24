@@ -15,6 +15,8 @@ struct HomeJourneyCard: View {
 
     private let dialogueEngine = CompanionDialogueEngine()
     private let moodEngine = CompanionMoodEngine()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title3) private var progressFontSize: CGFloat = 24
     @State private var dialogueVariantOffset = 0
 
     private var companionMood: CompanionMood {
@@ -63,29 +65,19 @@ struct HomeJourneyCard: View {
         VStack(alignment: .leading, spacing: 14) {
             routeHeader(route)
 
-            HStack(alignment: .center, spacing: 36) {
-                journeyRing
-
-                VStack(alignment: .leading, spacing: 10) {
-                    metricBlock(
-                        symbol: "flag.checkered",
-                        tint: Color.themeLeadGreen,
-                        title: "已点亮节点",
-                        value: litNodeText
-                    )
-                    metricBlock(
-                        symbol: "mappin.and.ellipse",
-                        tint: Color.themeAccentText,
-                        title: "距终点",
-                        value: Formatters.distance(remainingDistance)
-                    )
-                    metricBlock(
-                        symbol: companion == nil ? "figure.walk" : "pawprint.fill",
-                        tint: companionGap.tint,
-                        title: companion == nil ? "今日步数" : "伙伴差距",
-                        value: companion == nil ? model.todayStepsText : companionGap.value,
-                        valueColor: companionGap.valueColor
-                    )
+            if typeSize.isAccessibilitySize {
+                stackedJourneyProgress
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 36) {
+                        journeyRing().fixedSize()
+                        journeyMetrics.fixedSize()
+                    }
+                    HStack(spacing: 14) {
+                        journeyRing(size: 100).fixedSize()
+                        journeyMetrics.fixedSize()
+                    }
+                    stackedJourneyProgress
                 }
             }
 
@@ -120,6 +112,20 @@ struct HomeJourneyCard: View {
     }
 
     private func routeHeader(_ route: Route) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                routeSummary(route).fixedSize()
+                Spacer(minLength: 8)
+                switchRouteButton.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                routeSummary(route)
+                switchRouteButton
+            }
+        }
+    }
+
+    private func routeSummary(_ route: Route) -> some View {
         HStack(spacing: 12) {
             Text(route.emoji)
                 .font(.system(size: 24))
@@ -142,51 +148,83 @@ struct HomeJourneyCard: View {
                     .font(.themeFootnote)
                     .foregroundStyle(Color.themeSecondaryText)
             }
-
-            Spacer(minLength: 8)
-
-            Button(action: onOpenRoutePicker) {
-                Text("切换")
-                    .font(.themeFootnote.weight(.semibold))
-                    .foregroundStyle(Color.themeAccentText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.themeAccent.opacity(0.12))
-                    .clipShape(Capsule())
-                    .contentShape(Rectangle().inset(by: -9))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("切换线路")
         }
     }
 
-    private var journeyRing: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                ProgressRing(progress: model.routeProgress, size: 110, lineWidth: 10)
+    private var switchRouteButton: some View {
+        Button(action: onOpenRoutePicker) {
+            Text("切换")
+                .font(.themeFootnote.weight(.semibold))
+                .foregroundStyle(Color.themeAccentText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.themeAccent.opacity(0.12))
+                .clipShape(Capsule())
+                .contentShape(Rectangle().inset(by: -9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("切换线路")
+    }
 
-                if companion != nil {
-                    ProgressRing(
-                        progress: companionProgress,
-                        colors: [
-                            Color.themeCompanionMarker,
-                            Color.themeCompanionMarker.opacity(0.7),
-                            Color.themeCompanionMarker
-                        ],
-                        size: 84,
-                        lineWidth: 9
-                    )
-                }
+    private var stackedJourneyProgress: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            journeyRing().frame(maxWidth: .infinity)
+            journeyMetrics
+        }
+    }
 
-                VStack(spacing: 0) {
-                    Text("\(Formatters.percentText(model.routeProgress * 100))%")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(Color.themeAccentText)
-                        .monospacedDigit()
-                    Text("已完成")
-                        .font(.themeCaption)
-                        .foregroundStyle(Color.themeSecondaryText)
+    private var journeyMetrics: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            metricBlock(
+                symbol: "flag.checkered",
+                tint: Color.themeLeadGreen,
+                title: "已点亮节点",
+                value: litNodeText
+            )
+            metricBlock(
+                symbol: "mappin.and.ellipse",
+                tint: Color.themeAccentText,
+                title: "距终点",
+                value: Formatters.distance(remainingDistance)
+            )
+            metricBlock(
+                symbol: companion == nil ? "figure.walk" : "pawprint.fill",
+                tint: companionGap.tint,
+                title: companion == nil ? "今日步数" : "伙伴差距",
+                value: companion == nil ? model.todayStepsText : companionGap.value,
+                valueColor: companionGap.valueColor
+            )
+        }
+    }
+
+    private func journeyRing(size: CGFloat = 110) -> some View {
+        let companionSize = size - 26
+        return VStack(spacing: 6) {
+            VStack(spacing: 4) {
+                ZStack {
+                    ProgressRing(progress: model.routeProgress, size: size, lineWidth: 10)
+
+                    if companion != nil {
+                        ProgressRing(
+                            progress: companionProgress,
+                            colors: [
+                                Color.themeCompanionMarker,
+                                Color.themeCompanionMarker.opacity(0.7),
+                                Color.themeCompanionMarker
+                            ],
+                            size: companionSize,
+                            lineWidth: 9
+                        )
+                    }
+
+                    if !typeSize.isAccessibilitySize {
+                        journeyProgressText
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .frame(width: (companion == nil ? size : companionSize) - 10)
+                    }
                 }
+                if typeSize.isAccessibilitySize { journeyProgressText }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
@@ -204,6 +242,18 @@ struct HomeJourneyCard: View {
         }
     }
 
+    private var journeyProgressText: some View {
+        VStack(spacing: 0) {
+            Text("\(Formatters.percentText(model.routeProgress * 100))%")
+                .font(.system(size: progressFontSize, weight: .bold))
+                .foregroundStyle(Color.themeAccentText)
+                .monospacedDigit()
+            Text("已完成")
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeSecondaryText)
+        }
+    }
+
     private func ringLegendDot(color: Color, text: String) -> some View {
         HStack(spacing: 4) {
             Circle()
@@ -212,7 +262,6 @@ struct HomeJourneyCard: View {
             Text(text)
                 .font(.themeCaption)
                 .foregroundStyle(Color.themeTertiaryText)
-                .lineLimit(1)
         }
     }
 
@@ -241,10 +290,7 @@ struct HomeJourneyCard: View {
                     .font(.themeBody.weight(.bold))
                     .foregroundStyle(valueColor ?? Color.themePrimaryText)
                     .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
             }
-            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
@@ -309,7 +355,6 @@ struct HomeJourneyCard: View {
                     Text(route.name)
                         .font(.themeFootnote)
                         .foregroundStyle(Color.themeSecondaryText)
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 8)
             }

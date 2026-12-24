@@ -3,8 +3,7 @@
 //  StepJoy
 //
 //  职责：首页「近 7 天」卡（步数/距离双页签 + 柱状图 + 合计/日均）。
-//       从 HomeTab 里拆出来单独成文件：这块卡片自带状态与图表计算，和首页其它卡片耦合很低，
-//       而 HomeTab 已经接近 900 行。
+//       HomeTab 保留指标选择，卡片根据可用空间呈现图表或每日读数。
 //  依赖：Theme、Formatters、ProgressTrack、DailyStepRecord。
 //  被谁使用：HomeTab。
 //
@@ -15,8 +14,8 @@ struct WeeklyTrendCard: View {
     let weeklyData: [DailyStepRecord]
     let dailyStepGoal: Int
     let isLoading: Bool
-
-    @State private var weeklyMetric: WeeklyMetric = .steps
+    @Binding var weeklyMetric: WeeklyMetric
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     // MARK: - 近 7 天
 
@@ -24,10 +23,16 @@ struct WeeklyTrendCard: View {
     /// 两张页签都先说清楚数字（柱上每天的具体值 + 标题下的合计/日均），柱形只作为趋势的辅助表达。
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("近 7 天").font(.themeSectionTitle)
-                Spacer(minLength: 8)
-                weeklyMetricTabs
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("近 7 天").font(.themeSectionTitle).fixedSize()
+                    Spacer(minLength: 8)
+                    weeklyMetricTabs.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("近 7 天").font(.themeSectionTitle)
+                    weeklyMetricTabs
+                }
             }
 
             if weeklyItems.isEmpty {
@@ -43,12 +48,15 @@ struct WeeklyTrendCard: View {
                     .foregroundStyle(Color.themeSecondaryText)
                     .monospacedDigit()
 
-                weeklyChart
-
-                Text(weeklyChartNote)
-                    .font(.themeCaption)
-                    .foregroundStyle(Color.themeTertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                if typeSize.isAccessibilitySize {
+                    weeklyList
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        weeklyChart(font: .themeCaption, spacing: 4)
+                        weeklyChart(font: .caption2, spacing: 2)
+                        weeklyList
+                    }
+                }
             }
         }
         .padding(16)
@@ -89,43 +97,100 @@ struct WeeklyTrendCard: View {
     }
 
     /// 柱状图：每根柱子顶部标出当天的具体数字，底部是星期，参考线随页签改变含义。
-    private var weeklyChart: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            ForEach(Array(weeklyItems.enumerated()), id: \.offset) { _, item in
-                VStack(spacing: 4) {
-                    Text(barValueText(for: item))
-                        .font(.themeCaption)
-                        .foregroundStyle(item.isToday ? Color.themeAccentText : Color.themeSecondaryText)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(height: 16)
+    private func weeklyChart(font: Font, spacing: CGFloat) -> some View {
+        let items = Array(weeklyItems.enumerated())
+        let labels = items.map { barValueText(for: $0.element) }
+        let widestLabel = labels.max { $0.count < $1.count } ?? ""
+        return Grid(horizontalSpacing: spacing, verticalSpacing: 4) {
+            GridRow {
+                ForEach(items, id: \.offset) { index, item in
+                    // 每列为当周最长读数预留空间，柱、数值和星期保持对齐。
+                    ZStack {
+                        Text(widestLabel).hidden()
+                        Text(labels[index])
+                            .foregroundStyle(item.isToday ? Color.themeAccentText : Color.themeSecondaryText)
+                    }
+                    .font(font)
+                    .monospacedDigit()
+                    .fixedSize()
+                    .frame(maxWidth: .infinity)
+                }
+            }
 
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(isHighlighted(item) ? Color.themeAccent : Color.themeAccent.opacity(0.28))
-                        .frame(width: 14, height: item.hasData ? barHeight(for: item) : 0)
-                        .frame(height: chartHeight, alignment: .bottom)
+            weeklyPlot(items: items, spacing: spacing)
+                .gridCellUnsizedAxes(.horizontal)
 
+            GridRow {
+                ForEach(items, id: \.offset) { _, item in
                     Text(item.weekday)
                         .font(.themeCaption)
                         .foregroundStyle(item.isToday ? Color.themeAccentText : Color.themeTertiaryText)
-                        .frame(height: 16)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
+            }
+
+            Text(weeklyChartNote)
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+                .gridCellUnsizedAxes(.horizontal)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(weeklyAccessibilityLabel(showsReferenceLine: true))
+    }
+
+    private func weeklyPlot(items: [(offset: Int, element: WeeklyBarItem)], spacing: CGFloat) -> some View {
+        HStack(alignment: .bottom, spacing: spacing) {
+            ForEach(items, id: \.offset) { _, item in
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(isHighlighted(item) ? Color.themeAccent : Color.themeAccent.opacity(0.28))
+                    .frame(width: 14, height: item.hasData ? barHeight(for: item) : 0)
+                    .frame(maxWidth: .infinity)
             }
         }
+        .frame(height: chartHeight, alignment: .bottom)
         .overlay(alignment: .bottom) {
-            // 参考线：底部对齐柱区后向上偏移（星期标签 16 + 间距 4）到参考值对应的柱高。
             if referenceValue > 0 {
                 DashedLine()
                     .stroke(Color.themeTertiaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .frame(height: 1)
-                    .padding(.bottom, goalLineHeight + 20)
+                    .offset(y: -goalLineHeight)
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    private var weeklyList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(weeklyItems.enumerated()), id: \.offset) { _, item in
+                let weekday = item.isToday ? "今天" : "星期\(item.weekday)"
+                let value = item.hasData ? "\(barValueText(for: item)) \(weeklyMetric == .steps ? "步" : "km")" : "—"
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(weekday).fixedSize()
+                        Spacer(minLength: 8)
+                        Text(value).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(weekday)
+                        Text(value)
+                    }
+                }
+                .font(.themeFootnote)
+                .monospacedDigit()
+                .foregroundStyle(item.isToday ? Color.themeAccentText : Color.themeSecondaryText)
+            }
+            if weeklyMetric == .steps {
+                Text("每日目标 \(Formatters.steps(dailyStepGoal)) 步")
+                    .font(.themeCaption)
+                    .foregroundStyle(Color.themeTertiaryText)
+            }
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(weeklyAccessibilityLabel)
+        .accessibilityLabel(weeklyAccessibilityLabel(showsReferenceLine: false))
     }
 
     /// 近 7 天每天的数据（按日期升序，含今日实时值）。
@@ -227,13 +292,17 @@ struct WeeklyTrendCard: View {
         return max(CGFloat(metricValue(item) / weeklyScaleMax) * chartHeight, 4)
     }
 
-    private var weeklyAccessibilityLabel: String {
+    private func weeklyAccessibilityLabel(showsReferenceLine: Bool) -> String {
         let unit = weeklyMetric == .steps ? "步" : "公里"
-        let days = weeklyItems.map { "\($0.weekday) \(barValueText(for: $0)) \(unit)" }
+        let days = weeklyItems.map { item in
+            let weekday = item.isToday ? "今天" : "星期\(item.weekday)"
+            return item.hasData ? "\(weekday) \(barValueText(for: item)) \(unit)" : "\(weekday) 无数据"
+        }
         let reference = weeklyMetric == .steps
             ? "每日目标 \(Formatters.steps(dailyStepGoal)) 步"
             : "近 7 天日均 \(Formatters.kilometers(weeklyAverageDistance)) 公里"
-        return "近 7 天\(weeklyMetric.title)，\(weeklySummaryText)。虚线为\(reference)。" + days.joined(separator: "，")
+        let line = showsReferenceLine ? "虚线为" : ""
+        return "近 7 天\(weeklyMetric.title)，\(weeklySummaryText)。\(line)\(reference)。" + days.joined(separator: "，")
     }
 
     /// 图表可用柱高（不含底部星期标签与柱上数字）
@@ -256,7 +325,7 @@ private struct WeeklyBarItem {
 }
 
 /// 近 7 天卡可切换的指标页签。
-private enum WeeklyMetric: String, CaseIterable, Identifiable {
+enum WeeklyMetric: String, CaseIterable, Identifiable {
     case steps
     case distance
 

@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StepJoy 技术支持</title>
 <meta name="description" content="StepJoy 技术支持：常见问题、故障排查与联系我们。StepJoy 为单机应用，健康数据仅在本机处理，绝不上传。">
-<!-- 上线前请替换页面中的占位信息：技术支持邮箱（见文末「联系技术支持」） -->
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23ff8a5b'/><path d='M14 44c6-4 10-2 15-5s11-5 16-11' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-dasharray='1 10'/><circle cx='14' cy='44' r='4.5' fill='%23fff'/><circle cx='30' cy='38' r='4.5' fill='%23fff'/><circle cx='46' cy='28' r='4.5' fill='%23fff'/></svg>">
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&display=swap">
 <style>
 :root{
   --bg:#f8f7f4;
@@ -163,6 +161,18 @@ footer a:hover{color:var(--accent-deep)}
     <div class="faq-item">
       <button class="faq-q" type="button" aria-expanded="false">
         <span class="q-arrow"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span data-lang="zh">从 1.x 更新到 2.0 后，还能看到原来的进度和日记吗？</span><span data-lang="en">Will I see my 1.x progress and diary in version 2.0?</span>
+      </button>
+      <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
+        <p>2.0 会保留旧版数据库文件，但不会导入原来的线路进度和日记。如需留念，请在更新前截图保存。升级后请重新选择线路，里程从选线时开始累计。Apple 健康中的记录不受影响。</p>
+      </div><div class="faq-a-inner" data-lang="en">
+        <p>Version 2.0 leaves the old database in place without importing your route progress or diary. Take screenshots before updating if you want to keep a visible record. After updating, select a route to start recording new progress. Your Apple Health records are unaffected.</p>
+      </div></div>
+    </div>
+
+    <div class="faq-item">
+      <button class="faq-q" type="button" aria-expanded="false">
+        <span class="q-arrow"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
         <span data-lang="zh">如何授权 StepJoy 读取健康数据？</span><span data-lang="en">How do I authorize StepJoy to read my health data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
@@ -216,9 +226,41 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">切换线路会丢失进度吗？</span><span data-lang="en">Will I lose progress when switching routes?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>不会。每条线路的进度<b>独立保存</b>，切换后原线路的进度会完整保留；切换回来时可以继续走。</p>
+        <p>不会。每条线路和每个章节的进度都<b>独立保存</b>，切换回来时可以继续走。</p>
+        <p>点「线路」标签，再点顶部卡片上的「切换线路」。走到终点后，按钮会变为「开启新旅程」。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>No. Each route saves its progress <b>independently</b>. When you switch away and back, the original route's progress is fully preserved.</p>
+        <p>No. Each route and chapter saves progress <b>independently</b>. You can switch back and pick up where you left off.</p>
+        <p>Open the Routes tab and tap Switch Route on the top card. Once you finish, the button changes to Start a New Journey.</p>
+      </div></div>
+    </div>
+
+    <div class="faq-item">
+      <button class="faq-q" type="button" aria-expanded="false">
+        <span class="q-arrow"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span data-lang="zh">怎样获得明信片和印章？</span><span data-lang="en">How do I earn postcards and stamps?</span>
+      </button>
+      <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
+        <p>选线后，有新距离记入线路的日子会收到一张明信片。只有步数时不会发卡。同一天换线也只收一张，点开卡片可查看各线路的里程。</p>
+        <p>到达沿途地点、走完全线或章节可以获得印章。打开「手账」里的「旅行护照」查看，点开卡片或印章后可点爱心收藏。插画和足迹地图均在本机绘制，不使用你的实际位置。</p>
+        <p>手账顶部可查看周挑战、沿途故事、足迹地图和月度或年度报告。完成两项周挑战可得周章，三项全完成可点亮金星。累计里程、首次超越和同行天数也能解锁印章。</p>
+        <p>在明信片详情点「保存到相册」，允许步里添加照片即可。保存的卡面含虚拟地点、日期和时段，不含运动指标。步里不会读取已有照片。若曾拒绝，请在系统设置中允许步里添加照片。</p>
+      </div><div class="faq-a-inner" data-lang="en">
+        <p>You earn one postcard for each day when you add distance to a selected route. Steps alone do not earn a card. If you switch routes that day, open the card to see the distance for each route.</p>
+        <p>Reach stops or complete routes and chapters to earn stamps. Open the passport in your travel journal to see them. Tap the heart on a card or stamp to save it as a favorite. StepJoy draws the illustrations and virtual route diagram offline without accessing your location.</p>
+        <p>Use the shortcuts at the top of your journal to see weekly challenges, stories, virtual routes and monthly or yearly reports. Complete two challenges to earn a weekly stamp and all three to add a gold star. Distance, your first overtake and travel days with a companion can unlock additional stamps.</p>
+        <p>Open a postcard, tap Save to Photos and allow StepJoy to add photos. The saved image includes the virtual place, date and time of day, without activity metrics. StepJoy does not read existing photos. If you previously denied access, you can allow StepJoy to add photos in Settings.</p>
+      </div></div>
+    </div>
+
+    <div class="faq-item">
+      <button class="faq-q" type="button" aria-expanded="false">
+        <span class="q-arrow"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span data-lang="zh">如何选择今日计划和培养伙伴？</span><span data-lang="en">How do I set a daily plan and grow a friendship?</span>
+      </button>
+      <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
+        <p>在首页的「晨间旅行计划」选择今天的目标。明天会自动恢复常规目标。到伙伴页摸摸头或打招呼，每天首次互动增加 1 点亲密度。一起前进、达标或完成周挑战也会增加亲密度。点「换装」查看解锁要求，点「来信」读信。</p>
+      </div><div class="faq-a-inner" data-lang="en">
+        <p>Choose a plan on the Home screen. Your regular goal returns tomorrow. Pet your companion or say hello to earn one point for the first interaction each day. Travel together, reach your goal or complete weekly challenges to earn more points. The companion page also shows outfits, unlock requirements and letters.</p>
       </div></div>
     </div>
 
@@ -228,9 +270,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">StepJoy 会上传我的数据吗？</span><span data-lang="en">Does StepJoy upload my data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>不会。StepJoy 是<b>单机应用</b>：无账号、无后端、无网络上报。健康数据仅在你的设备本机处理，不上传服务器。步里与自己的小组件在本机共享汇总快照和显示偏好。</p>
+        <p>步里在本机处理健康数据，不上传步数或距离。它与自己的小组件在本机共享汇总快照和显示偏好。线路页的 Apple 地图可能联网加载底图，无需开启定位。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>No. StepJoy runs entirely <b>on-device</b>: no account, no backend, and no network transmission. Health data is processed only on your device — it is never uploaded. StepJoy shares summary snapshots and preferences with its own widgets on your device.</p>
+        <p>StepJoy processes health data on your device and does not upload steps or distances. It shares summaries and preferences locally with its widgets. Apple Maps may load map tiles over the network without requesting your location.</p>
       </div></div>
     </div>
 
@@ -252,9 +294,9 @@ footer a:hover{color:var(--accent-deep)}
         <span data-lang="zh">如何清除或重置我的数据？</span><span data-lang="en">How do I clear or reset my data?</span>
       </button>
       <div class="faq-a"><div class="faq-a-inner" data-lang="zh">
-        <p>在步里的「设置」中可单独重置当前线路，保留伙伴位置和日记。卸载 App，或在「设置 &gt; 通用 &gt; iPhone 储存空间」中删除 StepJoy 及其数据，即可清除全部本地进度。健康数据本身由系统「健康」App 管理，卸载 StepJoy 不会影响它。</p>
+        <p>在步里的「设置」中可单独重置当前线路，保留伙伴位置、日记和旅行手账。在「设置 &gt; 通用 &gt; iPhone 储存空间」中选择「删除 App」，即可清除本地进度、手账和插画。系统「健康」App 中的数据和已存入「照片」的明信片副本会保留。</p>
       </div><div class="faq-a-inner" data-lang="en">
-        <p>Reset the current route in Settings to keep companion positions and diaries. Uninstall the App, or delete StepJoy and its data under Settings &gt; General &gt; iPhone Storage, to erase all local progress. Your health data itself is managed by the Health app and is unaffected by uninstalling StepJoy.</p>
+        <p>Resetting the current route keeps companion positions, diaries and your travel journal. Choose Delete App under Settings &gt; General &gt; iPhone Storage &gt; StepJoy to erase local progress, journal entries and illustrations. Apple Health data and postcards saved to Photos remain available after deletion.</p>
       </div></div>
     </div>
 
@@ -348,8 +390,8 @@ footer a:hover{color:var(--accent-deep)}
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 6.5L12 13l8.5-6.5"/></svg>
           <span data-lang="zh">电子邮件</span><span data-lang="en">Email</span>
         </div>
-        <div class="cc-body" data-lang="zh"><a href="mailto:support@example.com">support@example.com</a></div>
-        <div class="cc-body" data-lang="en"><a href="mailto:support@example.com">support@example.com</a></div>
+        <div class="cc-body" data-lang="zh"><a href="mailto:hualy@foxmail.com">hualy@foxmail.com</a></div>
+        <div class="cc-body" data-lang="en"><a href="mailto:hualy@foxmail.com">hualy@foxmail.com</a></div>
       </div>
       <div class="contact-card">
         <div class="cc-title">
@@ -370,14 +412,12 @@ footer a:hover{color:var(--accent-deep)}
         </ul>
       </div>
     </div>
-    <p class="sec-note" data-lang="zh">提示：上线前请将上方邮箱替换为你的真实技术支持邮箱，并确保该邮箱可正常接收邮件。</p>
-    <p class="sec-note" data-lang="en">Note: replace the email above with your real support address before publishing, and make sure it can receive mail.</p>
   </section>
 
   <footer>
     <span class="foot-line">© 2026 StepJoy</span>
     <span class="foot-line">
-      <span data-lang="zh"><a href="../privacy-policy/index.html">隐私政策</a></span><span data-lang="en"><a href="../privacy-policy/index.html">Privacy Policy</a></span>
+      <span data-lang="zh"><a href="https://hualycn.github.io/CloudTrek/privacy.html">隐私政策</a></span><span data-lang="en"><a href="https://hualycn.github.io/CloudTrek/privacy.html">Privacy Policy</a></span>
     </span>
   </footer>
 

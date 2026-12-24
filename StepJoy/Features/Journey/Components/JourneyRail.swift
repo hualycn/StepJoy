@@ -135,28 +135,31 @@ struct JourneyRail: View {
     // MARK: - 起终点标注
 
     private var captions: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(startCaption)
-                .font(.themeCaption)
-                .foregroundStyle(Color.themeSecondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 4) {
-                Text(endCaption)
-                    .font(.themeCaption)
-                    .foregroundStyle(Color.themeSecondaryText)
-                if !segment.isFinished {
-                    Text(Formatters.distance(segment.remaining))
-                        .font(.themeCaption)
-                        .foregroundStyle(Color.themeTertiaryText)
-                        .monospacedDigit()
-                }
+        let start = Text(startCaption).foregroundStyle(Color.themeSecondaryText)
+        let end = Text(endCaption).foregroundStyle(Color.themeSecondaryText)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                start
+                Spacer(minLength: 8)
+                end
+                remainingCaption
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 3) {
+                start
+                end
+                remainingCaption
+            }
+        }
+        .font(.themeCaption)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var remainingCaption: some View {
+        if !segment.isFinished {
+            Text(Formatters.distance(segment.remaining))
+                .foregroundStyle(Color.themeTertiaryText)
+                .monospacedDigit()
         }
     }
 

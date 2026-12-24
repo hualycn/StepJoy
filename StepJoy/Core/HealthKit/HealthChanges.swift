@@ -13,4 +13,6 @@ struct HealthSyncAnchor: Equatable {
 struct HealthChanges {
     let startDates: Set<Date>
     let anchor: HealthSyncAnchor
+    // 只供正里程入账时分辨旅行日，不保存原始样本。
+    var distanceDates: Set<Date> = []
 }

@@ -11,54 +11,56 @@ struct HomeTab: View {
     let onRefresh: () async -> Void
     let onRequestAuthorization: () -> Void
     let onOpenSettings: () -> Void
+    let onPlan: (MorningPlan?) -> Void
+
+    // 单栏变双栏时，活动卡片会移动到另一个滚动区。
+    @State private var weeklyMetric: WeeklyMetric = .steps
+    @State private var planExpanded: Bool?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    header
-                    if AppDiagnostics.isStorageDegraded { storageDegradedCard }
-                    if model.main.needsHealthGuidance { authorizationCard }
-                    if let errorMessage = model.main.errorMessage, !model.main.needsHealthGuidance { errorCard(errorMessage) }
-                    HomeJourneyCard(model: model, onOpenRoutePicker: onOpenRoutePicker)
-                    TodayActivityCard(model: model, onOpenSettings: onOpenSettings)
-                    WeeklyTrendCard(
-                        weeklyData: model.main.activity.weeklyData,
-                        dailyStepGoal: model.dailyStepGoal,
-                        isLoading: model.isLoading
-                    )
+            AdaptivePage(bottomPadding: 28) {
+                greeting
+                if AppDiagnostics.isStorageDegraded { storageDegradedCard }
+                if model.main.needsHealthGuidance { authorizationCard }
+                if let errorMessage = model.main.errorMessage, !model.main.needsHealthGuidance { errorCard(errorMessage) }
+                HomeJourneyCard(model: model, onOpenRoutePicker: onOpenRoutePicker)
+                TodayActivityCard(model: model, onOpenSettings: onOpenSettings)
+                    .pageColumn(.secondary)
+                if let state = model.main.state {
+                    MorningPlanCard(state: state, choose: onPlan, expanded: $planExpanded)
+                        .pageColumn(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 28)
+                JourneyLandscape()
+                WeeklyTrendCard(
+                    weeklyData: model.main.activity.weeklyData,
+                    dailyStepGoal: model.dailyStepGoal,
+                    isLoading: model.isLoading,
+                    weeklyMetric: $weeklyMetric
+                )
+                .pageColumn(.secondary)
             }
             .refreshable { await onRefresh() }
             .background(Color.themeBackground)
+            .navigationTitle("首页")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .pagePinnedAction) {
+                    Button("打开菜单", systemImage: "ellipsis", action: onOpenMenu)
+                        .labelStyle(.iconOnly)
+                }
+            }
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.greeting).font(.themeBody).foregroundStyle(.secondary)
-                Text(model.greetingHeadline)
-                    .font(.themePageTitle)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Button(action: onOpenMenu) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 40, height: 40)
-                    .background(Color.themeCard)
-                    .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
-            }
-            .accessibilityLabel("打开菜单")
+    private var greeting: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(model.greeting).font(.themeBody).foregroundStyle(.secondary)
+            Text(model.greetingHeadline)
+                .font(.themePageTitle)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
     }
 

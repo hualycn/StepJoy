@@ -57,6 +57,8 @@ struct RootTabView: View {
             selectedTab = .home
         case "journey":
             selectedTab = .route
+        case "journal":
+            selectedTab = .journal
         case "companion/diary":
             selectedTab = .companion
             presentedSheet = .diary
@@ -97,8 +99,9 @@ struct RootTabView: View {
 
         showOnboarding = false
 
-        // 使用川藏线，方便检查长线路上的布局和调位操作。
-        if let route = routes.first(where: { $0.name.contains("川藏") }) ?? routes.first {
+        // 手账展示鸣沙山，其他页面继续用川藏线检查长线路布局和调位。
+        let demo = screen == "journal" ? "河西走廊·丝路古道" : "318川藏线"
+        if let route = routes.first(where: { $0.name == demo }) ?? routes.first {
             await coordinator.switchRoute(to: route)
             // 没有伙伴就先启用一个：否则首页旅程卡里的内环、路径条上的伙伴标记、
             // 伙伴台词这些"与伙伴相关"的渲染根本没法在截图里核对。
@@ -118,10 +121,28 @@ struct RootTabView: View {
                 coordinator.updatePosition(km * 1000)
             }
             switch screen {
+            case "journal":
+                if let mock = coordinator.health as? MockHealthDataProvider {
+                    mock.add(steps: 8200, distance: 1_118_000)
+                    await coordinator.syncFromHealth()
+                    viewModel.journey.celebrations.reset()
+                }
+                selectedTab = .journal
+            case "friend":
+                selectedTab = .companion
             case "position":
                 selectedTab = .companion
                 presentedSheet = .position
             case "route":
+                if let mock = coordinator.health as? MockHealthDataProvider,
+                   let index = arguments.firstIndex(of: "-routeKm"),
+                   arguments.indices.contains(index + 1),
+                   let km = Double(arguments[index + 1]), km.isFinite, km > 0 {
+                    mock.add(distance: min(km * 1000, route.totalDistance))
+                    await coordinator.syncFromHealth()
+                    viewModel.journey.celebrations.reset()
+                    viewModel.overtakeEvent = nil
+                }
                 selectedTab = .route
             case "settings":
                 selectedTab = .home
@@ -150,12 +171,14 @@ struct RootTabView: View {
         case home
         case route
         case companion
+        case journal
 
         var title: String {
             switch self {
             case .home: return "首页"
             case .route: return "线路"
             case .companion: return "伙伴"
+            case .journal: return "手账"
             }
         }
 
@@ -164,6 +187,7 @@ struct RootTabView: View {
             case .home: return "house.fill"
             case .route: return "map.fill"
             case .companion: return "pawprint.fill"
+            case .journal: return "book.closed.fill"
             }
         }
     }
@@ -256,10 +280,12 @@ struct RootTabView: View {
                 onOpenRoutePicker: { presentedSheet = .routes },
                 onRefresh: refreshAll,
                 onRequestAuthorization: { Task { await requestHealthAuthorization() } },
-                onOpenSettings: { presentedSheet = .settings }
+                onOpenSettings: { presentedSheet = .settings },
+                onPlan: coordinator.choosePlan
             )
             .tabItem {
                 Label(Tab.home.title, systemImage: Tab.home.icon)
+                    .accessibilityIdentifier("tab.home")
             }
             .tag(Tab.home)
 
@@ -274,6 +300,7 @@ struct RootTabView: View {
             )
             .tabItem {
                 Label(Tab.route.title, systemImage: Tab.route.icon)
+                    .accessibilityIdentifier("tab.route")
             }
             .tag(Tab.route)
 
@@ -289,9 +316,18 @@ struct RootTabView: View {
             )
             .tabItem {
                 Label(Tab.companion.title, systemImage: Tab.companion.icon)
+                    .accessibilityIdentifier("tab.companion")
             }
             .tag(Tab.companion)
+
+            JournalTab(onSelectRoute: { presentedSheet = .routes })
+                .tabItem {
+                    Label(Tab.journal.title, systemImage: Tab.journal.icon)
+                        .accessibilityIdentifier("tab.journal")
+                }
+                .tag(Tab.journal)
         }
+        .modifier(ArtworkSession(journey: viewModel.journey, page: selectedTab.rawValue))
         // Tab 选中态用加深橙：亮橙在白底上对比度不足，选中项需要更清晰。
         .tint(Color.themeAccentText)
         .sheet(item: $presentedSheet) { sheet in
@@ -320,6 +356,7 @@ struct RootTabView: View {
                 // 与已完成的自动消失任务，导致第二条横幅永远不消失。
                 .id(milestone.id)
                 .transition(.move(edge: .top).combined(with: .opacity))
+                .inVisiblePane(alignment: .top)
             }
         }
         .overlay(alignment: .bottom) {
@@ -330,6 +367,7 @@ struct RootTabView: View {
                 }
                 .id(notice)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                .inVisiblePane(alignment: .bottom)
             }
         }
         .task {

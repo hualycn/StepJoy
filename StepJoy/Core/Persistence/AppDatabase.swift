@@ -10,7 +10,9 @@ enum AppDatabase {
         RouteNode.self, Route.self, RouteSegment.self, RouteProgress.self, AppState.self,
         Companion.self, CompanionRouteProgress.self, OvertakeEvent.self, CompanionDiary.self,
         DailyStepRecord.self, SeedMetadata.self, RouteSelectionPeriod.self, RouteDayCredit.self,
-    ], version: Schema.Version(2, 0, 0))
+        TravelEntry.self, JournalStart.self, JournalDistance.self,
+        TravelProfile.self, TravelDay.self, TravelLetter.self,
+    ], version: Schema.Version(2, 1, 1))
 
     static func make(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         let config: ModelConfiguration

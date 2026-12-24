@@ -21,6 +21,14 @@ final class AppState {
     var currentCompanion: Companion?
     var dailyStepGoal: Int
     var hasCompletedOnboarding: Bool
+    var planDay: String?
+    var planGoal: Int?
+    var firstCompanionAt: Date?
+
+    func effectiveGoal(on date: Date = .now) -> Int {
+        if planDay == TravelEntry.dayString(date), let planGoal { return planGoal }
+        return dailyStepGoal
+    }
 
     init(
         installDate: Date = .now,

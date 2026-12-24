@@ -79,8 +79,7 @@ struct CompanionAnimationView: View {
                 .frame(width: size, height: size)
 
             // 角色 emoji + 动画
-            Text(companion.type.emoji)
-                .font(.system(size: size * 0.55))
+            DressedCompanion(companion: companion, size: size)
                 .modifier(AnimationModifier(state: resolvedState, animate: animate, size: size))
         }
         .frame(width: size, height: size)

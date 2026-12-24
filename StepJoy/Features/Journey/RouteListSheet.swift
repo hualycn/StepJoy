@@ -198,13 +198,16 @@ struct RouteListSheet: View {
                     .padding(.bottom, 24)
                 }
             }
+            .inVisiblePane()
             .background(Color.themeBackground)
             .navigationTitle("选择线路")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .tint(Color.themeAccentText)
+                ToolbarItem(placement: .pagePinnedAction) {
+                    Button { dismiss() } label: {
+                        Label("完成", systemImage: "checkmark")
+                    }
+                    .tint(Color.themeAccentText)
                 }
             }
         }
@@ -222,6 +225,7 @@ struct RouteListSheet: View {
                     .foregroundStyle(Color.themePrimaryText)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
+                    .accessibilityIdentifier("route.search")
                 if isSearching {
                     Button {
                         query = ""
@@ -235,7 +239,8 @@ struct RouteListSheet: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 38)
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
             .background(Color.themeCard)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
             .overlay(
@@ -286,8 +291,7 @@ struct RouteListSheet: View {
                         Text(route.name)
                             .font(.themeBody.weight(.semibold))
                             .foregroundStyle(Color.themePrimaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("当前")
                             .font(.themeCaption.weight(.semibold))
                             .foregroundStyle(Color.themeAccentText)
@@ -299,8 +303,7 @@ struct RouteListSheet: View {
                     Text("已走 \(Formatters.kilometersRounded(doneDistance(route))) / \(Formatters.kilometersRounded(route.totalDistance)) km · 完成 \(Formatters.percentText(percent(for: route)))%")
                         .font(.themeCaption)
                         .foregroundStyle(Color.themeTertiaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
             }
@@ -378,32 +381,39 @@ struct RouteListSheet: View {
 
     /// 线路行：emoji + 名称/信息 + 右侧完成度（百分比 + 细进度条）。走完的行用绿色条区分。
     private func routeRow(_ route: Route, meta: String) -> some View {
-        Button {
+        let description = VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(route.name)
+                    .font(.themeBody.weight(.medium))
+                    .foregroundStyle(Color.themePrimaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if isCurrent(route) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.themeAccentText)
+                }
+            }
+            Text(meta)
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        return Button {
             onSelect(route)
         } label: {
             HStack(spacing: 11) {
                 emojiBadge(route.emoji, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(route.name)
-                            .font(.themeBody.weight(.medium))
-                            .foregroundStyle(Color.themePrimaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        if isCurrent(route) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.themeAccentText)
-                        }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        description
+                        Spacer(minLength: 0)
+                        progressColumn(route)
                     }
-                    Text(meta)
-                        .font(.themeCaption)
-                        .foregroundStyle(Color.themeTertiaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    VStack(alignment: .leading, spacing: 4) {
+                        description
+                        progressColumn(route).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-                Spacer(minLength: 8)
-                progressColumn(route)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
@@ -452,7 +462,17 @@ struct RouteListSheet: View {
 
     /// 章节行：左侧竖轨 + 暖色底，表明它挂在上面那条长线路下，且进度独立。
     private func chapterRow(_ chapter: Route) -> some View {
-        Button {
+        let description = VStack(alignment: .leading, spacing: 2) {
+            Text(chapter.chapterTitle)
+                .font(.themeFootnote.weight(.medium))
+                .foregroundStyle(Color.themePrimaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(Formatters.kilometersRounded(chapter.totalDistance)) km\(estimateSuffix(chapter))")
+                .font(.themeCaption)
+                .foregroundStyle(Color.themeTertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        return Button {
             onSelect(chapter)
         } label: {
             HStack(spacing: 10) {
@@ -463,18 +483,17 @@ struct RouteListSheet: View {
                     .padding(.vertical, 3)
                     .background(Color.themeAccent.opacity(0.14))
                     .clipShape(Capsule())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(chapter.chapterTitle)
-                        .font(.themeFootnote.weight(.medium))
-                        .foregroundStyle(Color.themePrimaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text("\(Formatters.kilometersRounded(chapter.totalDistance)) km\(estimateSuffix(chapter))")
-                        .font(.themeCaption)
-                        .foregroundStyle(Color.themeTertiaryText)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        description
+                        Spacer(minLength: 0)
+                        progressColumn(chapter)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        description
+                        progressColumn(chapter).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-                Spacer(minLength: 8)
-                progressColumn(chapter)
             }
             .padding(.leading, 18)
             .padding(.trailing, 12)
